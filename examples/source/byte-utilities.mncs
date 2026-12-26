@@ -63,3 +63,9 @@ fn suffix(data: [byte; up_to 64], declared: u64) -> (result: bool) {
     let needle: [byte; 2] = [97, 98];
     return scan.ends_with(data, declared, needle, 2);
 }
+
+fn ordered(left: [byte; up_to 1024], first: u64, end: u64, right: [byte; up_to 1024],
+           start: u64, stop: u64, valid: bool, less: bool, equal: bool) -> (result: bool) {
+    let order: SpanOrder = cursor.compare(left, first, end, right, start, stop);
+    return order.valid == valid && order.less == less && order.equal == equal;
+}

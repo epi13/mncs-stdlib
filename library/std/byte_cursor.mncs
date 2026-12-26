@@ -39,3 +39,24 @@ fn line<N: Nat>(data: [byte; up_to N], offset: u64) -> (result: ByteSpan) {
     }
     return part;
 }
+
+// Lexicographic comparison of live unsigned byte spans. An invalid range
+// never compares equal, including when both spans would be empty.
+record SpanOrder { valid: bool, less: bool, equal: bool }
+
+fn compare<N: Nat>(left: [byte; up_to N], first: u64, end: u64,
+                   right: [byte; up_to N], start: u64, stop: u64) -> (result: SpanOrder) {
+    if first > end || end > left.len || start > stop || stop > right.len {
+        return SpanOrder { valid: false, less: false, equal: false };
+    }
+    let a: [byte; up_to N] = left[first..end];
+    let b: [byte; up_to N] = right[start..stop];
+    let common: u64 = select(a.len < b.len, a.len, b.len);
+    let prefix: [byte; up_to N] = a[0..common];
+    iterate i over prefix carrying order: i64 = 0 {
+        let difference: i64 = (a[i] as i64) - (b[i] as i64);
+        next order = select(order == 0, difference, order);
+    }
+    return SpanOrder { valid: true, less: order < 0 || (order == 0 && a.len < b.len),
+                       equal: order == 0 && a.len == b.len };
+}

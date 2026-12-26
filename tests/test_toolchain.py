@@ -372,7 +372,7 @@ def test_bounded_execution_cases(root, library_root, mncs_bin, tmp_path, module,
 
 @pytest.mark.parametrize("backend", ["research-bytecode", "cranelift"])
 @pytest.mark.parametrize("source,name,count", [
-    ("examples/source/byte-utilities.mncs", "byte-utilities", 97),
+    ("examples/source/byte-utilities.mncs", "byte-utilities", 104),
     ("examples/source/byte-search.mncs", "byte-search", 75),
     ("library/std/text_scan.mncs", "text-scan", 32),
     ("examples/source/byte-search.mncs", "search-widths", 128),

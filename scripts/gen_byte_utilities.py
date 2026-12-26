@@ -28,6 +28,16 @@ def case(name, function, args, expected=True):
 
 
 def vectors():
+    for name, args in [
+        ("empty", [b"", 0, 0, b"x", 1, 1, True, False, True]),
+        ("unsigned", [b"\x80", 0, 1, b"\x7f", 0, 1, True, False, False]),
+        ("prefix", [b"a", 0, 1, b"a\0", 0, 2, True, True, False]),
+        ("window", [b"xa\0b", 1, 3, b"a\0", 0, 2, True, False, True]),
+        ("first-difference", [b"az", 0, 2, b"ba", 0, 2, True, True, False]),
+        ("reversed", [b"a", 1, 0, b"", 0, 0, False, False, False]),
+        ("past-end", [b"a", 0, 1, b"x", 0, MAX, False, False, False]),
+    ]:
+        yield case("compare-" + name, "ordered", args)
     for name, data, offset, lines, end, after, hit, valid in [
         ("empty-field", b"", 0, False, 0, 0, False, True),
         ("empty-file", b"", 0, True, 0, 0, False, False),
