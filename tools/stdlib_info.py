@@ -8,6 +8,7 @@ on demand) and answers with bounded JSON or human-readable text.
     show <module>                 header contract + source path + imports
     lookup <term>                 case-insensitive substring search over
                                   module names and header summaries
+    symbols <term>                search pinned function signatures by name
     compatible --max-profile X    composition verdict against a toolchain
     manifest                      print the manifest path + bundle identity
 
@@ -16,6 +17,8 @@ projections and prompts. Nothing here prints the library into stdout.
 """
 
 import argparse
+import hashlib
+import re
 import json
 import os
 import sys
@@ -129,6 +132,50 @@ def cmd_lookup(root, manifest, args):
             print("(no matches)")
 
 
+FUNCTION = re.compile(r"^fn\s+(\w+)\b[^{]*\{", re.M)
+
+
+def cmd_symbols(root, manifest, args):
+    """Search declarations in pinned source. Never report a stale location."""
+    hits = []
+    term = args.term.casefold()
+    modules = manifest["modules"]
+    if args.module:
+        modules = [m for m in modules if m["name"] == args.module]
+        if not modules:
+            raise SystemExit(f"error: unknown module {args.module!r}")
+    for module in modules:
+        path = os.path.join("library", module["path"])
+        try:
+            with open(os.path.join(root, path), "rb") as handle:
+                raw = handle.read()
+        except OSError as error:
+            raise SystemExit(f"error: cannot read {path}: {error}")
+        if hashlib.sha256(raw).hexdigest() != module["content_sha256"]:
+            raise SystemExit(f"error: {path} differs from the manifest")
+        source = re.sub(r"//[^\n]*", "", raw.decode("utf-8"))
+        for match in FUNCTION.finditer(source):
+            name = match.group(1)
+            if term not in name.casefold():
+                continue
+            hits.append({
+                "module": module["name"],
+                "profile": module["profile"],
+                "path": path,
+                "line": source.count("\n", 0, match.start()) + 1,
+                "name": name,
+                "signature": " ".join(match.group(0)[:-1].split()),
+            })
+    hits.sort(key=lambda row: (row["name"].casefold() != term, row["name"], row["module"]))
+    page = hits[args.offset:args.offset + LOOKUP_CAP]
+    if args.json:
+        print(json.dumps({"total": len(hits), "offset": args.offset, "hits": page}))
+    else:
+        for row in page:
+            print(f"{row['module']}  {row['path']}:{row['line']}  {row['signature']}")
+        print(f"{len(page)} shown of {len(hits)} matches")
+
+
 def cmd_compatible(manifest, args):
     required = manifest["requires_profile"]["max"]
     maximum = args.max_profile
@@ -177,6 +224,10 @@ def main(argv):
     show.add_argument("module")
     lookup = sub.add_parser("lookup")
     lookup.add_argument("term")
+    symbols = sub.add_parser("symbols")
+    symbols.add_argument("term")
+    symbols.add_argument("--module")
+    symbols.add_argument("--offset", type=int, default=0)
     compat = sub.add_parser("compatible")
     compat.add_argument("--max-profile", required=True)
     sub.add_parser("manifest")
@@ -189,6 +240,10 @@ def main(argv):
         cmd_show(root, manifest, args)
     elif args.command == "lookup":
         cmd_lookup(root, manifest, args)
+    elif args.command == "symbols":
+        if args.offset < 0:
+            parser.error("--offset must be nonnegative")
+        cmd_symbols(root, manifest, args)
     elif args.command == "compatible":
         return cmd_compatible(manifest, args)
     elif args.command == "manifest":

@@ -1,0 +1,39 @@
+mncs 0.13;
+
+// Zero-copy, half-open byte spans for delimited fields and LF/CRLF lines.
+module mncs.std.byte_cursor.v1;
+
+record ByteSpan {
+    start: u64,
+    end: u64,
+    next_offset: u64,
+    terminated: bool,
+    valid: bool
+}
+
+// A field at EOF is empty. Advance only when terminated, so a final
+// delimiter produces exactly one trailing empty field.
+fn field<N: Nat>(data: [byte; up_to N], offset: u64, delimiter: byte) -> (result: ByteSpan) {
+    if offset > data.len {
+        return ByteSpan { start: 0, end: 0, next_offset: 0, terminated: false, valid: false };
+    }
+    iterate i over data carrying stop: u64 = data.len {
+        next stop = select(i >= offset && stop == data.len && data[i] == delimiter, i, stop);
+    }
+    let hit: bool = stop < data.len;
+    return ByteSpan { start: offset, end: stop, next_offset: select(hit, stop +% 1, stop), terminated: hit, valid: true };
+}
+
+// EOF is not a line. Preserve a bare CR, including at end of input.
+fn line<N: Nat>(data: [byte; up_to N], offset: u64) -> (result: ByteSpan) {
+    let part: ByteSpan = field(data, offset, 10);
+    if offset >= data.len {
+        return ByteSpan { ..part, valid: false };
+    }
+    if part.terminated && part.end > offset {
+        if data[part.end - 1] == 13 {
+            return ByteSpan { ..part, end: part.end - 1 };
+        }
+    }
+    return part;
+}

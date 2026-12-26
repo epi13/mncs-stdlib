@@ -1,0 +1,65 @@
+mncs 0.14;
+module examples.byte_utilities;
+
+use mncs.std.byte_cursor.v1 as cursor;
+use mncs.std.decimal.v1 as decimal;
+use mncs.std.byte_writer.v1 as writer;
+use mncs.std.text_scan.v1 as scan;
+
+fn span(data: [byte; up_to 1024], offset: u64, lines: bool, start: u64, end: u64, after: u64, hit: bool, valid: bool) -> (result: bool) {
+    let part: ByteSpan = select(lines, cursor.line(data, offset), cursor.field(data, offset, 44));
+    return part.start == start && part.end == end && part.next_offset == after && part.terminated == hit && part.valid == valid;
+}
+
+fn number(data: [byte; up_to 1024], split: u64, value: u64, digits: u64, invalid: bool, overflow: bool, ok: bool) -> (result: bool) {
+    let first: DecimalState = decimal.extend(decimal.begin(), data, 0, split);
+    let st: DecimalState = decimal.extend(first, data, split, data.len);
+    let whole: DecimalState = decimal.parse_u64(data);
+    return st.value == value && st.digits == digits && st.invalid == invalid && st.overflow == overflow && decimal.accepted(st) == ok
+        && whole.value == value && whole.digits == digits && whole.invalid == invalid && whole.overflow == overflow && decimal.accepted(whole) == ok;
+}
+
+fn invalid_range(data: [byte; up_to 1024], start: u64, end: u64) -> (result: bool) {
+    let st: DecimalState = decimal.extend(decimal.begin(), data, start, end);
+    let out: ByteWriter = writer.append_span(writer.put(writer.open(), 42), data, start, end);
+    let final_buf: ByteWriter = writer.put(out, 9);
+    let published: [byte; up_to 1024] = writer.finish(final_buf);
+    return st.invalid && !decimal.accepted(st) && !final_buf.ok && final_buf.len == 1 && final_buf.bytes[0] == 42 && published.len == 0;
+}
+
+fn render(data: [byte; up_to 1024], value: u64, signed_value: i64) -> (result: [byte; up_to 1024]) {
+    let prefix: ByteWriter = writer.append(writer.open(), data);
+    return writer.finish(writer.put_i64(writer.put(writer.put_u64(prefix, value), 44), signed_value));
+}
+
+fn capacity(used: u64, fits: bool) -> (result: bool) {
+    let seeded: ByteWriter = ByteWriter { bytes: [42; 1024], len: used, ok: true };
+    let out: ByteWriter = writer.put_u64(seeded, 10);
+    let result_bytes: [byte; up_to 1024] = writer.finish(out);
+    if fits {
+        return out.ok && result_bytes.len == 1024 && out.bytes[1022] == 49 && out.bytes[1023] == 48 && !writer.put(out, 0).ok;
+    }
+    return !out.ok && out.len == used && out.bytes[1023] == 42 && result_bytes.len == 0 && writer.remaining(out) == 0;
+}
+
+// Read the second comma-delimited field and normalize its decimal spelling.
+fn normalize(data: [byte; up_to 1024]) -> (result: [byte; up_to 1024]) {
+    let key: ByteSpan = cursor.field(data, 0, 44);
+    let val: ByteSpan = cursor.field(data, key.next_offset, 44);
+    let parsed: DecimalState = decimal.extend(decimal.begin(), data, val.start, val.end);
+    if !key.terminated || !decimal.accepted(parsed) {
+        return [];
+    }
+    let prefix: ByteWriter = writer.append_span(writer.open(), data, key.start, key.end);
+    return writer.finish(writer.put_u64(writer.put(prefix, 61), parsed.value));
+}
+
+fn window(data: [byte; up_to 64], offset: u64, size: u64) -> (result: bool) {
+    let needle: [byte; 2] = [97, 98];
+    return scan.window_equal(data, data.len, offset, needle, size);
+}
+
+fn suffix(data: [byte; up_to 64], declared: u64) -> (result: bool) {
+    let needle: [byte; 2] = [97, 98];
+    return scan.ends_with(data, declared, needle, 2);
+}

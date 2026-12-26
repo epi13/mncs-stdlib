@@ -1,8 +1,8 @@
 {
-  "bundle_identity": "mncs:stdlib-bundle:2b4a8f31fbc1e6e8fedb42082005f72ef6a5af8b2e88adb169e004d187a92257",
+  "bundle_identity": "mncs:stdlib-bundle:41cf7c4ed897102588be983195ec2cefb036a1eeb4d741d8e39301e553febdf7",
   "bundle_path": "dist/stdlib-bundle.json",
   "library_path": "library",
-  "module_count": 68,
+  "module_count": 71,
   "modules": [
     {
       "content_sha256": "ed11a325208e0450ad196998c297f33ac2cae3f810ea29089f9cdd07ac6d0f62",
@@ -311,6 +311,22 @@
       "profile": "0.6"
     },
     {
+      "content_sha256": "0ad68e2a6e9d06a0bd882a96d54063f86c4a673eb8bcb61191c93e6050342cc7",
+      "imports": [],
+      "name": "mncs.std.byte_cursor.v1",
+      "path": "std/byte_cursor.mncs",
+      "profile": "0.13"
+    },
+    {
+      "content_sha256": "2a7aacd38a4311767a22c93cb5509b41536baf53b7eb7c7b9cb997d3bd23ec15",
+      "imports": [
+        "mncs.std.json_emit.v1"
+      ],
+      "name": "mncs.std.byte_writer.v1",
+      "path": "std/byte_writer.mncs",
+      "profile": "0.14"
+    },
+    {
       "content_sha256": "b8f76368658b8add78e2c0df7baab89bde173ac2b3b669422c93e5f777165b31",
       "imports": [],
       "name": "mncs.std.channel.v1",
@@ -330,6 +346,15 @@
       "name": "mncs.std.clock.v1",
       "path": "std/clock.mncs",
       "profile": "0.10"
+    },
+    {
+      "content_sha256": "60188803977f811fac0ac1d667570c31f7d4773ae7ee3cb6cf4c88dd74877645",
+      "imports": [
+        "mncs.core.bytes.v1"
+      ],
+      "name": "mncs.std.decimal.v1",
+      "path": "std/decimal.mncs",
+      "profile": "0.13"
     },
     {
       "content_sha256": "86c3cab77708b87dc2d01ff484416ebf815ef6c0c3b0776fde99745f3b8eb9c5",
@@ -498,7 +523,7 @@
       "profile": "0.13"
     },
     {
-      "content_sha256": "9d09428028957c4f1002bc86024e6c2b672ec895241484a3e0a46183f3f865a9",
+      "content_sha256": "9f53506cc9fb1539da294eb8a0d0b62b024f13ab62b164b580aa3e3d9c14b64c",
       "imports": [
         "mncs.core.bytes.v1"
       ],
@@ -553,5 +578,5 @@
     "min": "0.5"
   },
   "schema_version": "mncs.stdlib-manifest/1",
-  "source_commit": "4308286"
+  "source_commit": "053c71f"
 }

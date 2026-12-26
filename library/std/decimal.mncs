@@ -1,0 +1,50 @@
+mncs 0.13;
+
+// Strict ASCII unsigned decimal parsing, incremental or over a byte span.
+module mncs.std.decimal.v1;
+
+use mncs.core.bytes.v1 as bytes;
+
+// On failure digits is the index of the first offending byte. No partial
+// value is published. An empty prefix may be extended but is not a number.
+record DecimalState { value: u64, digits: u64, invalid: bool, overflow: bool }
+
+fn begin() -> (result: DecimalState) {
+    return DecimalState { value: 0, digits: 0, invalid: false, overflow: false };
+}
+
+fn accepted(state: DecimalState) -> (result: bool) {
+    return state.digits > 0 && !state.invalid && !state.overflow;
+}
+
+fn push(state: DecimalState, b: byte) -> (result: DecimalState) {
+    if state.invalid || state.overflow {
+        return state;
+    }
+    if !bytes.is_digit(b) {
+        return DecimalState { ..state, value: 0, invalid: true };
+    }
+    let digit: u64 = (b as u64) - 48;
+    if state.digits == 18446744073709551615 || state.value > (18446744073709551615 - digit) / 10 {
+        return DecimalState { ..state, value: 0, overflow: true };
+    }
+    return DecimalState { ..state, value: state.value * 10 + digit, digits: state.digits + 1 };
+}
+
+// Half-open bounds. Empty spans are valid prefixes, rejected by accepted.
+fn extend<N: Nat>(state: DecimalState, data: [byte; up_to N], start: u64, end: u64) -> (result: DecimalState) {
+    if state.invalid || state.overflow {
+        return state;
+    }
+    if start > end || end > data.len {
+        return DecimalState { ..state, value: 0, invalid: true };
+    }
+    iterate i over data carrying acc: DecimalState = state {
+        next acc = select(i >= start && i < end, push(acc, data[i]), acc);
+    }
+    return acc;
+}
+
+fn parse_u64<N: Nat>(data: [byte; up_to N]) -> (result: DecimalState) {
+    return extend(begin(), data, 0, data.len);
+}

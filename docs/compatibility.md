@@ -23,7 +23,7 @@ from the bundle pin by `tools/gen_manifest.py`:
   `(name, content_sha256)` pairs — the pin names content, never a
   path, timestamp, or branch;
 - `requires_profile: {min, max}`: minimum and maximum declared
-  source profiles across modules (today: min `0.5`, max `0.18`);
+  source profiles across modules (today: min `0.5`, max `0.19`);
 - `modules[]`: name, library-relative path, declared profile, and
   `content_sha256` per module;
 - `source`: repository + commit the manifest was generated from.
@@ -35,8 +35,8 @@ this check without a toolchain installed.
 ## Answering "can these compose?"
 
 ```bash
-python3 tools/stdlib_info.py compatible --max-profile 0.18
-# {"compatible": true, "requires_profile": {"min": "0.5", "max": "0.18"},
+python3 tools/stdlib_info.py --json compatible --max-profile 0.19
+# {"compatible": true, "requires_profile": {"min": "0.5", "max": "0.19"},
 #  "bundle_identity": "mncs:stdlib-bundle:...", "reason": "..."}
 ```
 
@@ -60,7 +60,7 @@ branches.
 - Declare the lowest profile the module actually needs. A higher
   profile raises `requires_profile.max` for every consumer when it
   becomes the maximum — today that cost is carried by
-  `mncs.std.process.v1` (0.18) alone.
+  `mncs.std.process.v1` and `mncs.std.json_jcs.v1` (0.19).
 - A module may only use syntax/semantics its declared profile
   provides; the toolchain elaborates each module at its profile.
 - Raising a module's profile is a compatibility change: note it in

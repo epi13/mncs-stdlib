@@ -43,10 +43,10 @@ use mncs.core.bytes.v1 as bytes;
 // guarded-away projection would still trap on an out-of-bounds index.
 fn window_equal<N: Nat>(hay: [byte; up_to 64], hay_length: u64, start: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
     if hay.len == 0 {
-        return needle_length == 0;
+        return start == 0 && needle_length == 0;
     }
     let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
-    let fits: bool = needle_length <= needle.len && start +% needle_length <= hlen;
+    let fits: bool = needle_length <= needle.len && start <= hlen && needle_length <= hlen -% start;
     iterate j over needle carrying same: bool = fits {
         let k: u64 = start +% j;
         let live: bool = j < needle_length && k < hlen;
@@ -73,8 +73,9 @@ fn starts_with<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N]
 // but the `fits` guard inside `window_equal` keeps the result total: an
 // overlong needle simply cannot fit and reports false.
 fn ends_with<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
-    let fits: bool = needle_length <= hay_length;
-    let start: u64 = hay_length -% needle_length;
+    let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
+    let fits: bool = needle_length <= hlen;
+    let start: u64 = hlen -% needle_length;
     return select(fits, window_equal(hay, hay_length, start, needle, needle_length), false);
 }
 

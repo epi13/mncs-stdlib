@@ -1,18 +1,21 @@
 """Corpus regeneration determinism (no toolchain).
 
 Every committed corpus produced by a generator must match the generator
-output byte-for-byte. Generators run against a snapshot: on mismatch the
-tree is restored and the test reports which files drifted.
+output byte-for-byte. Run in a private copy so concurrent readers never
+observe missing or partially generated files.
 """
 
 import hashlib
 import os
 import shutil
 import subprocess
-import tempfile
+import sys
 
 # Generators that write into examples/execution/ on their own.
 OUT_GENERATORS = [
+    "scripts/gen_byte_utilities.py",
+    "scripts/gen_bounded_collections.py",
+    "scripts/gen_json_jcs_corpus.py",
     "scripts/gen_budget_corpus.py",
     "scripts/gen-library-core-corpora.py",
     "scripts/gen-family-coherence-corpora.py",
@@ -54,37 +57,22 @@ def snapshot(directory):
     return hashes
 
 
-def test_all_generators_reproduce_committed_bytes(root):
+def test_all_generators_reproduce_committed_bytes(root, tmp_path):
     execution = os.path.join(root, "examples", "execution")
-    before = snapshot(execution)
-    # Protect the tree: run generators, then compare; restore on failure.
-    with tempfile.TemporaryDirectory() as staging:
-        backup = os.path.join(staging, "execution")
-        shutil.copytree(execution, backup)
-        try:
-            for script in OUT_GENERATORS:
-                result = subprocess.run(
-                    ["python3", script],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                )
-                assert result.returncode == 0, f"{script}: {result.stderr}"
-            for script, outputs in ARGV_GENERATORS:
-                result = subprocess.run(
-                    ["python3", script, *[os.path.join(root, o) for o in outputs]],
-                    cwd=root,
-                    capture_output=True,
-                    text=True,
-                )
-                assert result.returncode == 0, f"{script}: {result.stderr}"
-            after = snapshot(execution)
-        finally:
-            # Always restore byte-identical committed state.
-            for name in os.listdir(execution):
-                os.remove(os.path.join(execution, name))
-            for name in os.listdir(backup):
-                shutil.copy2(os.path.join(backup, name), execution)
+    staged = tmp_path / "examples" / "execution"
+    shutil.copytree(execution, staged)
+    shutil.copytree(os.path.join(root, "scripts"), tmp_path / "scripts")
+    before = snapshot(staged)
+    generators = [(script, []) for script in OUT_GENERATORS] + ARGV_GENERATORS
+    for script, outputs in generators:
+        result = subprocess.run(
+            [sys.executable, script, *outputs],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, f"{script}: {result.stderr}"
+    after = snapshot(staged)
     drifted = sorted(
         name
         for name in set(before) | set(after)

@@ -1,6 +1,6 @@
 # MNCS standard library — module catalog
 
-This tree is the library itself: 68 MNCS modules, semantically
+This tree is the library itself: 71 MNCS modules, semantically
 authoritative at the MNCS level. Consumers bind to these modules by
 identity and bounded agreement, never by re-implementing the same
 helpers ad hoc.
@@ -64,6 +64,9 @@ form of this table.
 | `std/ansi.mncs` | `mncs.std.ansi.v1` | 0.8 | mncs.std.ansi.v1 — bounded ANSI/VT semantic parsing. |
 | `std/budget.mncs` | `mncs.std.budget.v1` | 0.6 | Total cumulative resource admission with overflow-safe repeated charges. |
 | `std/application.mncs` | `mncs.std.application.v1` | 0.16 | mncs.std.application — the reusable typed application-entry contract. |
+| `std/byte_cursor.mncs` | `mncs.std.byte_cursor.v1` | 0.13 | Half-open field and line spans over bounded byte views. |
+| `std/byte_writer.mncs` | `mncs.std.byte_writer.v1` | 0.14 | Atomic byte and integer appends for application output. |
+| `std/decimal.mncs` | `mncs.std.decimal.v1` | 0.13 | Incremental checked unsigned decimal parsing. |
 | `std/channel.mncs` | `mncs.std.channel.v1` | 0.13 | mncs.std.channel — deterministic bounded-channel contracts. |
 | `std/chunk.mncs` | `mncs.std.chunk.v1` | 0.13 | mncs.std.chunk — bounded chunk cursors with cross-chunk span identities. |
 | `std/clock.mncs` | `mncs.std.clock.v1` | 0.10 | mncs.std.clock — relational wall-clock comparisons over u64 epoch milliseconds (HARNESS-PRESSURE-005). |
@@ -208,4 +211,32 @@ the returned boolean must be true.
 ../mncs-language/target/release/mncs call examples/source/process-capture.mncs \
   --module examples.process_capture --function contract --library library \
   --args examples/execution/process-capture.json --grant-process process_capability=/usr/bin/cat
+```
+
+### Byte-oriented applications
+
+The [consumer](../examples/source/byte-utilities.mncs) uses half-open
+byte ranges throughout. No operation validates Unicode or interprets
+quoted CSV fields.
+
+* `byte_cursor.field(data, offset, delimiter)` returns the first field at
+  the offset. Read `[start, end)` only when `valid`. Continue at
+  `next_offset` only when `terminated` is true. A final delimiter leaves
+  one empty field. `line` treats EOF as no line, removes CR immediately
+  before LF and preserves a bare CR. Each call scans the bounded view.
+* `decimal.parse_u64` accepts one or more ASCII digits, including leading
+  zeros. Check `accepted` before reading the value. For separate pages,
+  use `begin` once and pass the state through `extend` for each range.
+  The first error sticks. `digits` counts the good prefix and `overflow`
+  distinguishes overflow from invalid syntax or bounds.
+* `byte_writer.open` starts a 1024-byte output for either application
+  stream. Use `put`, `append`, `append_span`, `put_u64` and `put_i64`.
+  Failed appends leave prior bytes intact and clear `ok` permanently.
+  Check `ok` before publishing. `finish` returns an empty view on failure
+  or the exact live bytes on success.
+
+Run both backend contracts with a configured Language binary.
+
+```bash
+python3 -m pytest tests/test_toolchain.py -k byte_utility -q
 ```

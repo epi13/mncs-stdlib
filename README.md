@@ -38,6 +38,23 @@ mncs-stdlib (this repo)  reusable MNCS facilities: core types, collections,
 MNCS programs
 ```
 
+## Finding reusable code during conversion
+
+Search function names before porting a helper. Results include the source
+location, module profile and declaration. Exact names come first. Use
+`--offset 25` for the next page. The search checks each selected file
+against the manifest and fails on drift.
+
+```bash
+python3 tools/stdlib_info.py symbols parse_u64
+python3 tools/stdlib_info.py --json symbols put --module mncs.std.byte_writer.v1
+```
+
+For byte-oriented applications, [the native consumer](examples/source/byte-utilities.mncs)
+shows how to read a field, parse a checked integer and emit normalized
+output. See the [input and output contracts](library/README.md#byte-oriented-applications)
+for empty fields, line endings, overflow and publication rules.
+
 ## Layout
 
 ```text
@@ -168,7 +185,7 @@ compiler supports profiles ≤ max
 stdlib requires profiles ≤ requires_profile.max
 ```
 
-`tools/stdlib_info.py compatible --max-profile 0.18` answers the
+`tools/stdlib_info.py compatible --max-profile 0.19` answers the
 composition question machine-readably. See `docs/compatibility.md`.
 
 ## Adding a library facility

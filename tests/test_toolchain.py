@@ -330,9 +330,10 @@ def test_bundle_verify_roundtrip(root, mncs_bin):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-def test_bundle_only_resolution(root, mncs_bin):
+@pytest.mark.parametrize("filename", ["library-consumer.mncs", "byte-utilities.mncs"])
+def test_bundle_only_resolution(root, mncs_bin, filename):
     # No filesystem root at all: the pin alone must satisfy the import.
-    consumer = os.path.join(root, "examples", "source", "library-consumer.mncs")
+    consumer = os.path.join(root, "examples", "source", filename)
     env = dict(os.environ)
     env.pop("MNCS_LIBRARY_PATH", None)
     env["MNCS_STDLIB_ROOT"] = ""
@@ -366,3 +367,22 @@ def test_bounded_execution_cases(root, library_root, mncs_bin, tmp_path, module,
     assert len(report["cases"]) == count
     assert all(row["status"] == "returned" and row["expectation_met"] is True
                for row in report["cases"])
+
+
+@pytest.mark.parametrize("backend", ["research-bytecode", "cranelift"])
+def test_byte_utility_contracts(root, library_root, mncs_bin, tmp_path, backend):
+    output = tmp_path / backend
+    corpus = os.path.join(root, "examples/execution/byte-utilities-corpus.json")
+    result = run_mncs(mncs_bin, [
+        "experiment", "run", os.path.join(root, "examples/source/byte-utilities.mncs"),
+        "--backend", backend, "--corpus", corpus, "--output-dir", str(output),
+    ], library_root)
+    assert result.returncode == 0, (result.stderr or result.stdout)[-2000:]
+    report = json.loads((output / "result.json").read_text(encoding="utf-8"))
+    with open(corpus, encoding="utf-8") as handle:
+        expected = {case["id"] for case in json.load(handle)["cases"]}
+    assert len(expected) == len(report["cases"]) == 97
+    assert {case["case_id"] for case in report["cases"]} == expected
+    assert report["status"] in ("PASS", "UNKNOWN")
+    assert not [case["case_id"] for case in report["cases"]
+                if case["status"] != "returned" or case["expectation_met"] is not True]

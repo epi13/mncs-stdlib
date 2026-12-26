@@ -1,0 +1,12 @@
+mncs 0.14;
+module examples.generic_copy;
+fn copy<N: Nat>(src: [byte; up_to N]) -> (result: [byte; 8]) {
+    let dst: [byte; 8] = [0; 8];
+    if src.len > 8 {
+        return dst;
+    }
+    return copy_span(dst, 0, src, 0, src.len);
+}
+fn probe(src: [byte; up_to 8]) -> (result: [byte; 8]) {
+    return copy<8>(src);
+}
