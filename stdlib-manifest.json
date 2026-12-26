@@ -1,5 +1,5 @@
 {
-  "bundle_identity": "mncs:stdlib-bundle:623097c47d6a95fd97e571070cd5e9a8bc041e60c3483fec465fbd9d82541259",
+  "bundle_identity": "mncs:stdlib-bundle:2b4a8f31fbc1e6e8fedb42082005f72ef6a5af8b2e88adb169e004d187a92257",
   "bundle_path": "dist/stdlib-bundle.json",
   "library_path": "library",
   "module_count": 68,
@@ -417,7 +417,7 @@
       "profile": "0.6"
     },
     {
-      "content_sha256": "6043a3aa2be1c664fa7004cc68f1d28874df261cc4834c47b89d99dbba35b4f4",
+      "content_sha256": "1eb5a5404f7d831a2b40bf0583a2c161af2f6024fd59979ba25e3dec7d11f914",
       "imports": [],
       "name": "mncs.std.process.v1",
       "path": "std/process.mncs",
@@ -553,5 +553,5 @@
     "min": "0.5"
   },
   "schema_version": "mncs.stdlib-manifest/1",
-  "source_commit": "7f1d3ba"
+  "source_commit": "4308286"
 }

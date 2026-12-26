@@ -150,3 +150,35 @@ fn run(request: ProcessRequest) -> (result: ProcessResult)
 {
     return process_run(request);
 }
+
+// Opt in to complete capture instead of the 1024-byte observation window.
+// Each stream is divided into 4096-byte pages. Empty streams have no pages.
+// A short final page carries exactly the remaining bytes, without padding.
+// The request limits still apply, up to 4 MiB per stream. Truncation here
+// only signals bytes lost at capture, never a page boundary.
+record ProcessCapture {
+    exit_code: i64,
+    has_exit_code: bool,
+    success: bool,
+    timed_out: bool,
+    stdout: [[byte; up_to 4096]; up_to 1024],
+    stderr: [[byte; up_to 4096]; up_to 1024],
+    stdout_truncated: bool,
+    stderr_truncated: bool,
+    duration_ms: u64
+}
+
+fn capture(request: ProcessRequest) -> (result: ProcessCapture)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    return process_run(request);
+}
+
+fn captured_length(pages: [[byte; up_to 4096]; up_to 1024]) -> (result: u64) {
+    iterate i over pages carrying size: u64 = 0 {
+        let page: [byte; up_to 4096] = pages[i];
+        next size = size +% page.len;
+    }
+    return size;
+}

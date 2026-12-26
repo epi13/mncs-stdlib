@@ -1,0 +1,41 @@
+mncs 0.19;
+module examples.process_capture;
+use mncs.std.process.v1 as proc;
+
+// Build a full input page plus a two-byte tail without a host fixture.
+fn echo_pages(program: [byte; up_to 1024], limit: u64) -> (result: ProcessCapture)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    let resources: ProcessResourceEnvelope = ProcessResourceEnvelope {
+        memory_high_bytes: 0, memory_max_bytes: 0, swap_max_bytes: 0, has_swap_max: false, process_max: 0
+    };
+    let tail: [byte; up_to 4096] = [0, 255];
+    let request: ProcessRequest = ProcessRequest {
+        program: program, argv: [], argv_count: 0, current_dir: [], environment: [], environment_count: 0,
+        resources: resources, stdin: [97; 4096], stdin_chunks: [tail], stdin_chunk_count: 1,
+        stdout_limit: limit, stderr_limit: 4096, deadline_ms: 5000
+    };
+    return proc.capture(request);
+}
+
+fn contract() -> (result: bool)
+    capability process_capability
+    effect process_run authorized_by process_capability
+{
+    // /usr/bin/cat must be explicitly granted.
+    let program: [byte; up_to 1024] = [47,117,115,114,47,98,105,110,47,99,97,116];
+    let full: ProcessCapture = echo_pages(program, 4098);
+    let pages: [[byte; up_to 4096]; up_to 1024] = full.stdout;
+    // Check capture fidelity independently of the lifecycle success bit.
+    // A fast echo can exit before the provider observes an active unit.
+    if !(full.has_exit_code) || full.exit_code != 0 || full.timed_out || full.stdout_truncated || pages.len != 2 { return false; }
+    let first: [byte; up_to 4096] = pages[0];
+    let second: [byte; up_to 4096] = pages[1];
+    if first.len != 4096 || first[4095] != 97 || second.len != 2 || second[0] != 0 || second[1] != 255 {
+        return false;
+    }
+    let short: ProcessCapture = echo_pages(program, 4096);
+    return proc.captured_length(pages) == 4098 && proc.captured_length(full.stderr) == 0
+        && short.stdout_truncated && proc.captured_length(short.stdout) == 4096;
+}

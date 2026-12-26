@@ -79,7 +79,7 @@ form of this table.
 | `std/json_projection.mncs` | `mncs.std.json_projection.v1` | 0.13 | mncs.std.json.projection — bounded raw key/value projections. |
 | `std/json_stream.mncs` | `mncs.std.json_stream.v1` | 0.13 | mncs.std.json_stream — scalar structural JSON stream state. |
 | `std/platform.mncs` | `mncs.std.platform.v1` | 0.6 | mncs.std.platform — portable finite-domain platform vocabulary. |
-| `std/process.mncs` | `mncs.std.process.v1` | 0.19 | mncs.std.process — the reusable typed explicit-argv process effect with bounded multi-chunk stdin. |
+| `std/process.mncs` | `mncs.std.process.v1` | 0.19 | mncs.std.process — the reusable typed explicit-argv process effect with bounded multi-chunk stdin and opt-in paged output. |
 | `std/relation.mncs` | `mncs.std.relation.v1` | 0.13 | mncs.std.relation — bounded deterministic edge sets with transitive closure. |
 | `std/relation_walk.mncs` | `mncs.std.relation_walk.v1` | 0.13 | Incremental bounded reachability state with native visited admission, per-depth frontiers, and explicit 1024-node truncation. |
 | `std/scope.mncs` | `mncs.std.scope.v1` | 0.13 | mncs.std.scope — deterministic structured task-scope contracts. |
@@ -195,3 +195,17 @@ exhaust fuel on both full tables and the oversized JSON case. The C11 arena
 exhausts on the two large JSON cases. Use these as resource regressions when
 changing aggregate lowering. Do not rely on these kernels for signed production
 payloads until their required execution profile and obligations are verified.
+
+### Process capture contract
+
+Use `capture` from `mncs.std.process.v1` for output beyond the single
+observation window. Check the exit and truncation fields independently.
+The executable example generates a 4096-byte input page and binary tail
+in MNCS, then repeats with a shorter capture budget. From the Stdlib root
+the returned boolean must be true.
+
+```bash
+../mncs-language/target/release/mncs call examples/source/process-capture.mncs \
+  --module examples.process_capture --function contract --library library \
+  --args examples/execution/process-capture.json --grant-process process_capability=/usr/bin/cat
+```
