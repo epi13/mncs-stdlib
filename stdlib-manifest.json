@@ -1,8 +1,8 @@
 {
-  "bundle_identity": "mncs:stdlib-bundle:291719b9f9abba7514f94bff80f0e5c8a90bf77dcc45d93a21e0ab8360430a34",
+  "bundle_identity": "mncs:stdlib-bundle:623097c47d6a95fd97e571070cd5e9a8bc041e60c3483fec465fbd9d82541259",
   "bundle_path": "dist/stdlib-bundle.json",
   "library_path": "library",
-  "module_count": 65,
+  "module_count": 68,
   "modules": [
     {
       "content_sha256": "ed11a325208e0450ad196998c297f33ac2cae3f810ea29089f9cdd07ac6d0f62",
@@ -353,6 +353,15 @@
       "profile": "0.13"
     },
     {
+      "content_sha256": "100176f50126ab83ffb2a4a8d7bfd8bff1b77d0d66dd83b0f30f6923e9484827",
+      "imports": [
+        "mncs.std.fnv1a.v1"
+      ],
+      "name": "mncs.std.intern_map.v1",
+      "path": "std/intern_map.mncs",
+      "profile": "0.13"
+    },
+    {
       "content_sha256": "b4ec5df7d245558a573ad273251bcaf7c809e4e225d70ab38e6e84d0bf138348",
       "imports": [],
       "name": "mncs.std.json.v1",
@@ -375,6 +384,16 @@
       "name": "mncs.std.json_emit.v1",
       "path": "std/json_emit.mncs",
       "profile": "0.13"
+    },
+    {
+      "content_sha256": "e621ecc778e26e85a0277f2be91a2eb9df9a0013cfc9f39657bcc15e9d6bcc15",
+      "imports": [
+        "mncs.std.utf8_primitives.v1",
+        "mncs.std.utf8_scalar.v1"
+      ],
+      "name": "mncs.std.json_jcs.v1",
+      "path": "std/json_jcs.mncs",
+      "profile": "0.19"
     },
     {
       "content_sha256": "d6927c358ec88d62c4d0d93ca063d32dc6bbe431c76dac98ca789eb606f6925b",
@@ -409,6 +428,13 @@
       "imports": [],
       "name": "mncs.std.relation.v1",
       "path": "std/relation.mncs",
+      "profile": "0.13"
+    },
+    {
+      "content_sha256": "0500b012e05dcc6e3463c2625d0b64473051a867615b87ceba333f8c1b5bd109",
+      "imports": [],
+      "name": "mncs.std.relation_graph.v1",
+      "path": "std/relation_graph.mncs",
       "profile": "0.13"
     },
     {
@@ -527,5 +553,5 @@
     "min": "0.5"
   },
   "schema_version": "mncs.stdlib-manifest/1",
-  "source_commit": "6de8967"
+  "source_commit": "7f1d3ba"
 }

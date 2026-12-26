@@ -1,0 +1,970 @@
+mncs 0.13;
+
+// mncs.std.relation_graph — scaled bounded deterministic relation and graph traversal (256 edges / 256 nodes).
+//
+// Scales the bounded relation model of `mncs.std.relation.v1` by 16x (up to
+// 256 edges and 256 nodes) while adding relational transpose, relational
+// composition (`join`), canonical neighborhood queries, and level-synchronous
+// BFS transitive closure with canonically sorted output and explicit depth
+// and node-budget truncation. Directly targets dependency/invalidation graph
+// closure workloads (MNCS-LANG-3125AEBBC1C3).
+//
+// Canonical ordering & performance:
+//   - Bottom-up merge sort orders up to 256 edges or nodes in 8 passes
+//     (<= 2048 comparisons) without dynamic allocation.
+//   - BFS expands each level via a two-pointer merge of the sorted frontier
+//     and normalized edges, checking visited membership with 9-step binary
+//     search.
+//   - Truncation (`truncated = true`) is reported honestly when either
+//     `max_nodes` (or 256 capacity) refuses a reachable node OR `max_depth`
+//     cuts off unvisited outgoing neighbors. Exact budget fits are not
+//     marked truncated.
+module mncs.std.relation_graph.v1;
+
+record Edge {
+    src: u64,
+    dst: u64
+}
+
+record Graph {
+    edges: [Edge; 256],
+    count: u64
+}
+
+record AddEdgeOut {
+    graph: Graph,
+    accepted: bool,
+    duplicate: bool,
+    ok: bool
+}
+
+record JoinOut {
+    graph: Graph,
+    truncated: bool
+}
+
+record NeighborsOut {
+    nodes: [u64; 256],
+    count: u64
+}
+
+record ClosureOut {
+    reached: [u64; 256],
+    count: u64,
+    depth_reached: u64,
+    truncated: bool,
+    ok: bool
+}
+
+// --- Scalar utilities ---
+
+fn min_u64(a: u64, b: u64) -> (result: u64) {
+    return select(a < b, a, b);
+}
+
+fn edge_less_eq(a: Edge, b: Edge) -> (result: bool) {
+    return a.src < b.src || (a.src == b.src && a.dst <= b.dst);
+}
+
+fn edge_equal(a: Edge, b: Edge) -> (result: bool) {
+    return a.src == b.src && a.dst == b.dst;
+}
+
+// --- Bottom-up merge sort & dedup for [u64; 256] ---
+
+record MergeU64State {
+    dst: [u64; 256],
+    base: u64,
+    left: u64,
+    mid: u64,
+    right: u64,
+    end: u64
+}
+
+fn merge_u64_step(
+    st: MergeU64State,
+    k: u64,
+    src: [u64; 256],
+    count: u64,
+    width: u64
+) -> (result: MergeU64State) {
+    if k >= count {
+        return st;
+    }
+    let advance: bool = k >= st.end;
+    let base: u64 = select(advance, st.end, st.base);
+    let mid: u64 = select(advance, min_u64(base +% width, count), st.mid);
+    let end: u64 = select(advance, min_u64(base +% width +% width, count), st.end);
+    let left: u64 = select(advance, base, st.left);
+    let right: u64 = select(advance, mid, st.right);
+    let safe_left: u64 = select(left < 256, left, 0);
+    let safe_right: u64 = select(right < 256, right, 0);
+    let take_left: bool = left < mid && (right >= end || src[safe_left] <= src[safe_right]);
+    if take_left {
+        return MergeU64State {
+            dst: replace(st.dst, k, src[safe_left]),
+            base: base,
+            left: left +% 1,
+            mid: mid,
+            right: right,
+            end: end
+        };
+    }
+    return MergeU64State {
+        dst: replace(st.dst, k, src[safe_right]),
+        base: base,
+        left: left,
+        mid: mid,
+        right: right +% 1,
+        end: end
+    };
+}
+
+fn merge_u64_pass(src: [u64; 256], count: u64, width: u64) -> (result: [u64; 256]) {
+    if count <= 1 || width >= count {
+        return src;
+    }
+    let mid0: u64 = min_u64(width, count);
+    let end0: u64 = min_u64(width +% width, count);
+    let seed: MergeU64State = MergeU64State {
+        dst: src,
+        base: 0,
+        left: 0,
+        mid: mid0,
+        right: mid0,
+        end: end0
+    };
+    iterate k over src carrying st: MergeU64State = seed {
+        next st = merge_u64_step(st, k, src, count, width);
+    }
+    return st.dst;
+}
+
+fn sort_u64_256(arr: [u64; 256], count: u64) -> (result: [u64; 256]) {
+    let c: u64 = min_u64(count, 256);
+    if c <= 1 {
+        return arr;
+    }
+    let a1: [u64; 256] = merge_u64_pass(arr, c, 1);
+    let a2: [u64; 256] = merge_u64_pass(a1, c, 2);
+    let a3: [u64; 256] = merge_u64_pass(a2, c, 4);
+    let a4: [u64; 256] = merge_u64_pass(a3, c, 8);
+    let a5: [u64; 256] = merge_u64_pass(a4, c, 16);
+    let a6: [u64; 256] = merge_u64_pass(a5, c, 32);
+    let a7: [u64; 256] = merge_u64_pass(a6, c, 64);
+    return merge_u64_pass(a7, c, 128);
+}
+
+record DedupU64State {
+    nodes: [u64; 256],
+    count: u64
+}
+
+fn dedup_u64_step(st: DedupU64State, i: u64, src: [u64; 256], limit: u64) -> (result: DedupU64State) {
+    if i >= limit {
+        return st;
+    }
+    let v: u64 = src[i];
+    if st.count == 0 || st.nodes[select(st.count == 0, 0, st.count -% 1)] != v {
+        return DedupU64State {
+            nodes: replace(st.nodes, st.count, v),
+            count: st.count +% 1
+        };
+    }
+    return st;
+}
+
+fn sort_dedup_u64(arr: [u64; 256], count: u64) -> (result: NeighborsOut) {
+    let limit: u64 = min_u64(count, 256);
+    let sorted: [u64; 256] = sort_u64_256(arr, limit);
+    let seed: DedupU64State = DedupU64State { nodes: [0; 256], count: 0 };
+    iterate i over sorted carrying st: DedupU64State = seed {
+        next st = dedup_u64_step(st, i, sorted, limit);
+    }
+    return NeighborsOut { nodes: st.nodes, count: st.count };
+}
+
+// Binary search over sorted `arr[0..count)` in 9 fixed steps (2^8 = 256).
+record BinSearchState {
+    lo: u64,
+    hi: u64,
+    found: bool
+}
+
+fn binsearch_u64_step(st: BinSearchState, arr: [u64; 256], target: u64) -> (result: BinSearchState) {
+    if st.found || st.lo >= st.hi {
+        return st;
+    }
+    let mid: u64 = st.lo +% (st.hi -% st.lo) / 2;
+    let v: u64 = arr[mid];
+    if v == target {
+        return BinSearchState { lo: mid, hi: mid, found: true };
+    }
+    if v < target {
+        return BinSearchState { lo: mid +% 1, hi: st.hi, found: false };
+    }
+    return BinSearchState { lo: st.lo, hi: mid, found: false };
+}
+
+fn binary_search_u64(arr: [u64; 256], count: u64, target: u64) -> (result: bool) {
+    let limit: u64 = min_u64(count, 256);
+    let seed: BinSearchState = BinSearchState { lo: 0, hi: limit, found: false };
+    iterate step up_to 9 carrying st: BinSearchState = seed {
+        next st = binsearch_u64_step(st, arr, target);
+    }
+    return st.found;
+}
+
+// Merge two disjoint sorted arrays `a[0..an)` and `b[0..bn)` into one sorted
+// array (total <= 256).
+record MergeTwoState {
+    out: [u64; 256],
+    ia: u64,
+    ib: u64,
+    k: u64
+}
+
+fn merge_two_step(
+    st: MergeTwoState,
+    a: [u64; 256],
+    an: u64,
+    b: [u64; 256],
+    bn: u64,
+    total: u64
+) -> (result: MergeTwoState) {
+    if st.k >= total {
+        return st;
+    }
+    let safe_ia: u64 = select(st.ia < 256, st.ia, 0);
+    let safe_ib: u64 = select(st.ib < 256, st.ib, 0);
+    let take_a: bool = st.ia < an && (st.ib >= bn || a[safe_ia] <= b[safe_ib]);
+    if take_a {
+        return MergeTwoState {
+            out: replace(st.out, st.k, a[safe_ia]),
+            ia: st.ia +% 1,
+            ib: st.ib,
+            k: st.k +% 1
+        };
+    }
+    return MergeTwoState {
+        out: replace(st.out, st.k, b[safe_ib]),
+        ia: st.ia,
+        ib: st.ib +% 1,
+        k: st.k +% 1
+    };
+}
+
+fn merge_sorted_disjoint_u64(
+    a: [u64; 256],
+    an: u64,
+    b: [u64; 256],
+    bn: u64
+) -> (result: NeighborsOut) {
+    let total: u64 = min_u64(an +% bn, 256);
+    let seed: MergeTwoState = MergeTwoState {
+        out: [0; 256],
+        ia: 0,
+        ib: 0,
+        k: 0
+    };
+    iterate step up_to 256 carrying st: MergeTwoState = seed {
+        next st = merge_two_step(st, a, an, b, bn, total);
+    }
+    return NeighborsOut { nodes: st.out, count: total };
+}
+
+// --- Bottom-up merge sort & dedup for [Edge; 256] ---
+
+record MergeEdgeState {
+    dst: [Edge; 256],
+    base: u64,
+    left: u64,
+    mid: u64,
+    right: u64,
+    end: u64
+}
+
+fn merge_edge_step(
+    st: MergeEdgeState,
+    k: u64,
+    src: [Edge; 256],
+    count: u64,
+    width: u64
+) -> (result: MergeEdgeState) {
+    if k >= count {
+        return st;
+    }
+    let advance: bool = k >= st.end;
+    let base: u64 = select(advance, st.end, st.base);
+    let mid: u64 = select(advance, min_u64(base +% width, count), st.mid);
+    let end: u64 = select(advance, min_u64(base +% width +% width, count), st.end);
+    let left: u64 = select(advance, base, st.left);
+    let right: u64 = select(advance, mid, st.right);
+    let safe_left: u64 = select(left < 256, left, 0);
+    let safe_right: u64 = select(right < 256, right, 0);
+    let take_left: bool = left < mid && (right >= end || edge_less_eq(src[safe_left], src[safe_right]));
+    if take_left {
+        return MergeEdgeState {
+            dst: replace(st.dst, k, src[safe_left]),
+            base: base,
+            left: left +% 1,
+            mid: mid,
+            right: right,
+            end: end
+        };
+    }
+    return MergeEdgeState {
+        dst: replace(st.dst, k, src[safe_right]),
+        base: base,
+        left: left,
+        mid: mid,
+        right: right +% 1,
+        end: end
+    };
+}
+
+fn merge_edge_pass(src: [Edge; 256], count: u64, width: u64) -> (result: [Edge; 256]) {
+    if count <= 1 || width >= count {
+        return src;
+    }
+    let mid0: u64 = min_u64(width, count);
+    let end0: u64 = min_u64(width +% width, count);
+    let seed: MergeEdgeState = MergeEdgeState {
+        dst: src,
+        base: 0,
+        left: 0,
+        mid: mid0,
+        right: mid0,
+        end: end0
+    };
+    iterate k over src carrying st: MergeEdgeState = seed {
+        next st = merge_edge_step(st, k, src, count, width);
+    }
+    return st.dst;
+}
+
+fn sort_edges_256(arr: [Edge; 256], count: u64) -> (result: [Edge; 256]) {
+    let c: u64 = min_u64(count, 256);
+    if c <= 1 {
+        return arr;
+    }
+    let a1: [Edge; 256] = merge_edge_pass(arr, c, 1);
+    let a2: [Edge; 256] = merge_edge_pass(a1, c, 2);
+    let a3: [Edge; 256] = merge_edge_pass(a2, c, 4);
+    let a4: [Edge; 256] = merge_edge_pass(a3, c, 8);
+    let a5: [Edge; 256] = merge_edge_pass(a4, c, 16);
+    let a6: [Edge; 256] = merge_edge_pass(a5, c, 32);
+    let a7: [Edge; 256] = merge_edge_pass(a6, c, 64);
+    return merge_edge_pass(a7, c, 128);
+}
+
+fn dedup_edge_step(st: Graph, i: u64, src: [Edge; 256], limit: u64) -> (result: Graph) {
+    if i >= limit {
+        return st;
+    }
+    let e: Edge = src[i];
+    if st.count == 0 || !edge_equal(st.edges[select(st.count == 0, 0, st.count -% 1)], e) {
+        return Graph {
+            edges: replace(st.edges, st.count, e),
+            count: st.count +% 1
+        };
+    }
+    return st;
+}
+
+// --- Core Graph operations ---
+
+fn empty() -> (result: Graph) {
+    return Graph {
+        edges: [Edge { src: 0, dst: 0 }; 256],
+        count: 0
+    };
+}
+
+fn has_edge_step(found: bool, i: u64, g: Graph, src: u64, dst: u64) -> (result: bool) {
+    if found || i >= g.count {
+        return found;
+    }
+    let e: Edge = g.edges[i];
+    return e.src == src && e.dst == dst;
+}
+
+fn has_edge(g: Graph, src: u64, dst: u64) -> (result: bool) {
+    iterate i over g.edges carrying found: bool = false {
+        next found = has_edge_step(found, i, g, src, dst);
+    }
+    return found;
+}
+
+// Insert an edge with deduplication. Duplicates report `duplicate = true,
+// accepted = false, ok = true`; capacity exhaustion fails closed (`ok = false`).
+fn add_edge(g: Graph, src: u64, dst: u64) -> (result: AddEdgeOut) {
+    if has_edge(g, src, dst) {
+        return AddEdgeOut { graph: g, accepted: false, duplicate: true, ok: true };
+    }
+    if g.count >= 256 {
+        return AddEdgeOut { graph: g, accepted: false, duplicate: false, ok: false };
+    }
+    let next_g: Graph = Graph {
+        edges: replace(g.edges, g.count, Edge { src: src, dst: dst }),
+        count: g.count +% 1
+    };
+    return AddEdgeOut { graph: next_g, accepted: true, duplicate: false, ok: true };
+}
+
+// Canonically sort by `(src, dst)`, deduplicate, and zero-fill unused tail.
+fn normalize(g: Graph) -> (result: Graph) {
+    let limit: u64 = min_u64(g.count, 256);
+    let sorted: [Edge; 256] = sort_edges_256(g.edges, limit);
+    let seed: Graph = empty();
+    iterate i over sorted carrying st: Graph = seed {
+        next st = dedup_edge_step(st, i, sorted, limit);
+    }
+    return st;
+}
+
+fn transpose_step(out: [Edge; 256], i: u64, g: Graph, limit: u64) -> (result: [Edge; 256]) {
+    if i >= limit {
+        return out;
+    }
+    let e: Edge = g.edges[i];
+    return replace(out, i, Edge { src: e.dst, dst: e.src });
+}
+
+// Reverse all edges `(src, dst) -> (dst, src)` and return canonical normalized graph.
+fn transpose(g: Graph) -> (result: Graph) {
+    let limit: u64 = min_u64(g.count, 256);
+    let flipped_init: [Edge; 256] = [Edge { src: 0, dst: 0 }; 256];
+    iterate i over g.edges carrying flipped: [Edge; 256] = flipped_init {
+        next flipped = transpose_step(flipped, i, g, limit);
+    }
+    return normalize(Graph { edges: flipped, count: limit });
+}
+
+fn collect_neighbor_step(st: NeighborsOut, i: u64, g: Graph, node: u64) -> (result: NeighborsOut) {
+    if i >= g.count {
+        return st;
+    }
+    let e: Edge = g.edges[i];
+    if e.src == node && st.count < 256 {
+        return NeighborsOut {
+            nodes: replace(st.nodes, st.count, e.dst),
+            count: st.count +% 1
+        };
+    }
+    return st;
+}
+
+// Return canonically sorted, deduplicated outgoing neighbors of `node`.
+fn neighbors(g: Graph, node: u64) -> (result: NeighborsOut) {
+    let seed: NeighborsOut = NeighborsOut { nodes: [0; 256], count: 0 };
+    iterate i over g.edges carrying st: NeighborsOut = seed {
+        next st = collect_neighbor_step(st, i, g, node);
+    }
+    return sort_dedup_u64(st.nodes, st.count);
+}
+
+fn out_degree(g: Graph, node: u64) -> (result: u64) {
+    return neighbors(g, node).count;
+}
+
+// --- Relational composition: join (R1 o R2) ---
+
+// Lower bound for `edges[idx].src >= target` over a normalized graph (9 steps).
+record LowerBoundState {
+    lo: u64,
+    hi: u64
+}
+
+fn lower_bound_src_step(st: LowerBoundState, edges: [Edge; 256], target: u64) -> (result: LowerBoundState) {
+    if st.lo >= st.hi {
+        return st;
+    }
+    let mid: u64 = st.lo +% (st.hi -% st.lo) / 2;
+    if edges[mid].src < target {
+        return LowerBoundState { lo: mid +% 1, hi: st.hi };
+    }
+    return LowerBoundState { lo: st.lo, hi: mid };
+}
+
+fn lower_bound_edge_src(g: Graph, target: u64) -> (result: u64) {
+    let limit: u64 = min_u64(g.count, 256);
+    let seed: LowerBoundState = LowerBoundState { lo: 0, hi: limit };
+    iterate step up_to 9 carrying st: LowerBoundState = seed {
+        next st = lower_bound_src_step(st, g.edges, target);
+    }
+    return st.lo;
+}
+
+record JoinInnerState {
+    acc: JoinOut,
+    idx: u64,
+    done: bool
+}
+
+fn join_inner_step(st: JoinInnerState, a: u64, b: u64, r2: Graph) -> (result: JoinInnerState) {
+    if st.done || st.acc.truncated || st.idx >= r2.count {
+        return JoinInnerState { ..st, done: true };
+    }
+    let e2: Edge = r2.edges[st.idx];
+    if e2.src != b {
+        return JoinInnerState { ..st, done: true };
+    }
+    let added: AddEdgeOut = add_edge(st.acc.graph, a, e2.dst);
+    if added.ok {
+        return JoinInnerState {
+            acc: JoinOut { graph: added.graph, truncated: st.acc.truncated },
+            idx: st.idx +% 1,
+            done: false
+        };
+    }
+    return JoinInnerState {
+        acc: JoinOut { graph: st.acc.graph, truncated: true },
+        idx: st.idx +% 1,
+        done: true
+    };
+}
+
+fn join_outer_step(acc: JoinOut, i: u64, r1: Graph, r2: Graph) -> (result: JoinOut) {
+    if acc.truncated || i >= r1.count {
+        return acc;
+    }
+    let e1: Edge = r1.edges[i];
+    let start: u64 = lower_bound_edge_src(r2, e1.dst);
+    if start >= r2.count { return acc; }
+    if r2.edges[start].src != e1.dst {
+        return acc;
+    }
+    let seed: JoinInnerState = JoinInnerState { acc: acc, idx: start, done: false };
+    iterate step up_to 256 carrying inner: JoinInnerState = seed {
+        next inner = join_inner_step(inner, e1.src, e1.dst, r2);
+    }
+    return inner.acc;
+}
+
+// Relational composition `R1 o R2 = {(a, c) | exists b. (a, b) in R1 and (b, c) in R2}`.
+// Output is canonically normalized; `truncated = true` iff distinct composed
+// edges exceed the 256-edge capacity.
+fn join(r1: Graph, r2: Graph) -> (result: JoinOut) {
+    let nr1: Graph = normalize(r1);
+    let nr2: Graph = normalize(r2);
+    let seed: JoinOut = JoinOut { graph: empty(), truncated: false };
+    iterate i over nr1.edges carrying acc: JoinOut = seed {
+        next acc = join_outer_step(acc, i, nr1, nr2);
+    }
+    return JoinOut {
+        graph: normalize(acc.graph),
+        truncated: acc.truncated
+    };
+}
+
+// --- Bounded BFS Transitive Closure ---
+
+record FrontierScanState {
+    fi: u64,
+    ei: u64,
+    cands: [u64; 256],
+    cand_count: u64
+}
+
+fn frontier_scan_step(
+    st: FrontierScanState,
+    frontier: [u64; 256],
+    frontier_count: u64,
+    ng: Graph,
+    visited: [u64; 256],
+    visited_count: u64
+) -> (result: FrontierScanState) {
+    if st.fi >= frontier_count || st.ei >= ng.count {
+        return st;
+    }
+    let fnode: u64 = frontier[st.fi];
+    let e: Edge = ng.edges[st.ei];
+    if fnode < e.src {
+        return FrontierScanState { ..st, fi: st.fi +% 1 };
+    }
+    if fnode > e.src {
+        return FrontierScanState { ..st, ei: st.ei +% 1 };
+    }
+    // Match: fnode == e.src. Advance edge cursor and collect unvisited targets.
+    if !binary_search_u64(visited, visited_count, e.dst) && st.cand_count < 256 {
+        return FrontierScanState {
+            fi: st.fi,
+            ei: st.ei +% 1,
+            cands: replace(st.cands, st.cand_count, e.dst),
+            cand_count: st.cand_count +% 1
+        };
+    }
+    return FrontierScanState { ..st, ei: st.ei +% 1 };
+}
+
+fn collect_next_candidates(
+    frontier: [u64; 256],
+    frontier_count: u64,
+    ng: Graph,
+    visited: [u64; 256],
+    visited_count: u64
+) -> (result: NeighborsOut) {
+    let seed: FrontierScanState = FrontierScanState {
+        fi: 0,
+        ei: 0,
+        cands: [0; 256],
+        cand_count: 0
+    };
+    iterate step up_to 512 carrying st: FrontierScanState = seed {
+        next st = frontier_scan_step(st, frontier, frontier_count, ng, visited, visited_count);
+    }
+    return sort_dedup_u64(st.cands, st.cand_count);
+}
+
+record BfsState {
+    visited: [u64; 256],
+    visited_count: u64,
+    frontier: [u64; 256],
+    frontier_count: u64,
+    round: u64,
+    depth_reached: u64,
+    truncated: bool,
+    done: bool
+}
+
+fn take_prefix_step(out: [u64; 256], i: u64, src: [u64; 256], take: u64) -> (result: [u64; 256]) {
+    if i < take {
+        return replace(out, i, src[i]);
+    }
+    return out;
+}
+
+fn take_prefix_u64(src: [u64; 256], take: u64) -> (result: [u64; 256]) {
+    let z: [u64; 256] = [0; 256];
+    iterate i over src carrying out: [u64; 256] = z {
+        next out = take_prefix_step(out, i, src, take);
+    }
+    return out;
+}
+
+fn bfs_round_step(
+    st: BfsState,
+    ng: Graph,
+    max_depth: u64,
+    cap: u64
+) -> (result: BfsState) {
+    if st.done || st.frontier_count == 0 {
+        return BfsState { ..st, done: true };
+    }
+    let next_cands: NeighborsOut = collect_next_candidates(
+        st.frontier,
+        st.frontier_count,
+        ng,
+        st.visited,
+        st.visited_count
+    );
+    if next_cands.count == 0 {
+        return BfsState { ..st, frontier_count: 0, done: true };
+    }
+    if st.round >= max_depth {
+        return BfsState { ..st, frontier_count: 0, truncated: true, done: true };
+    }
+    if st.visited_count >= cap {
+        return BfsState { ..st, frontier_count: 0, truncated: true, done: true };
+    }
+    let room: u64 = cap -% st.visited_count;
+    let take: u64 = min_u64(next_cands.count, room);
+    let hit_node_cap: bool = next_cands.count > room;
+    let admitted: [u64; 256] = take_prefix_u64(next_cands.nodes, take);
+    let merged: NeighborsOut = merge_sorted_disjoint_u64(st.visited, st.visited_count, admitted, take);
+    return BfsState {
+        visited: merged.nodes,
+        visited_count: merged.count,
+        frontier: admitted,
+        frontier_count: take,
+        round: st.round +% 1,
+        depth_reached: st.round +% 1,
+        truncated: st.truncated || hit_node_cap,
+        done: false
+    };
+}
+
+// Level-synchronous bounded BFS transitive closure from multiple roots.
+// Output `reached[0..count)` is canonically sorted ascending and deduplicated.
+// Reports `truncated = true` if either `max_nodes` (or 256) or `max_depth`
+// excludes any reachable node.
+fn reachable_from_roots(
+    g: Graph,
+    roots: [u64; 256],
+    root_count: u64,
+    max_depth: u64,
+    max_nodes: u64
+) -> (result: ClosureOut) {
+    if root_count > 256 {
+        return ClosureOut {
+            reached: [0; 256],
+            count: 0,
+            depth_reached: 0,
+            truncated: false,
+            ok: false
+        };
+    }
+    let cap: u64 = min_u64(max_nodes, 256);
+    let uniq_roots: NeighborsOut = sort_dedup_u64(roots, root_count);
+    let root_take: u64 = min_u64(uniq_roots.count, cap);
+    let root_truncated: bool = uniq_roots.count > cap;
+    let init_nodes: [u64; 256] = take_prefix_u64(uniq_roots.nodes, root_take);
+    let ng: Graph = normalize(g);
+    let seed: BfsState = BfsState {
+        visited: init_nodes,
+        visited_count: root_take,
+        frontier: init_nodes,
+        frontier_count: root_take,
+        round: 0,
+        depth_reached: 0,
+        truncated: root_truncated,
+        done: root_take == 0
+    };
+    iterate r up_to 256 carrying st: BfsState = seed {
+        next st = bfs_round_step(st, ng, max_depth, cap);
+    }
+    return ClosureOut {
+        reached: st.visited,
+        count: st.visited_count,
+        depth_reached: st.depth_reached,
+        truncated: st.truncated,
+        ok: true
+    };
+}
+
+// Single-root bounded BFS transitive closure convenience entry point.
+fn closure_from(
+    g: Graph,
+    root: u64,
+    max_depth: u64,
+    max_nodes: u64
+) -> (result: ClosureOut) {
+    let z: [u64; 256] = [0; 256];
+    let roots: [u64; 256] = replace(z, 0, root);
+    return reachable_from_roots(g, roots, 1, max_depth, max_nodes);
+}
+
+// --- Executable entry points for backend differential corpora ---
+
+record GraphBuildFold {
+    g: Graph,
+    dup_count: u64,
+    fail_count: u64
+}
+
+fn build_graph_step<K: Nat>(acc: GraphBuildFold, i: u64, raw: [Edge; K], n: u64) -> (result: GraphBuildFold) {
+    if i >= n {
+        return acc;
+    }
+    let res: AddEdgeOut = add_edge(acc.g, raw[i].src, raw[i].dst);
+    return GraphBuildFold {
+        g: res.graph,
+        dup_count: acc.dup_count +% select(res.duplicate, 1, 0),
+        fail_count: acc.fail_count +% select(!res.ok, 1, 0)
+    };
+}
+
+record ClosureSummaryOut {
+    reached_prefix: [u64; 32],
+    count: u64,
+    depth_reached: u64,
+    truncated: bool,
+    ok: bool,
+    sum: u64
+}
+
+fn copy_prefix32_step(out: [u64; 32], i: u64, arr: [u64; 256], count: u64) -> (result: [u64; 32]) {
+    if i < count {
+        return replace(out, i, arr[i]);
+    }
+    return out;
+}
+
+fn sum_u64_step(total: u64, i: u64, arr: [u64; 256], count: u64) -> (result: u64) {
+    if i < count {
+        return total +% arr[i];
+    }
+    return total;
+}
+
+fn summarize_closure(c: ClosureOut) -> (result: ClosureSummaryOut) {
+    let z: [u64; 32] = [0; 32];
+    iterate i over z carrying pref: [u64; 32] = z {
+        next pref = copy_prefix32_step(pref, i, c.reached, c.count);
+    }
+    iterate i over c.reached carrying total: u64 = 0 {
+        next total = sum_u64_step(total, i, c.reached, c.count);
+    }
+    return ClosureSummaryOut {
+        reached_prefix: pref,
+        count: c.count,
+        depth_reached: c.depth_reached,
+        truncated: c.truncated,
+        ok: c.ok,
+        sum: total
+    };
+}
+
+fn build_graph32(raw: [Edge; 32], n: u64) -> (result: GraphBuildFold) {
+    let seed: GraphBuildFold = GraphBuildFold { g: empty(), dup_count: 0, fail_count: 0 };
+    iterate i over raw carrying acc: GraphBuildFold = seed {
+        next acc = build_graph_step(acc, i, raw, n);
+    }
+    return acc;
+}
+
+fn candidate_closure32(
+    raw_edges: [Edge; 32],
+    edge_count: u64,
+    roots: [u64; 8],
+    root_count: u64,
+    max_depth: u64,
+    max_nodes: u64,
+    use_transpose: bool
+) -> (result: ClosureSummaryOut) {
+    let built: GraphBuildFold = build_graph32(raw_edges, edge_count);
+    let g: Graph = select_graph_transpose(built.g, use_transpose);
+    let z: [u64; 256] = [0; 256];
+    iterate i over roots carrying r256: [u64; 256] = z {
+        next r256 = copy_root_step(r256, i, roots, root_count);
+    }
+    return summarize_closure(reachable_from_roots(g, r256, root_count, max_depth, max_nodes));
+}
+
+fn select_graph_transpose(g: Graph, do_transpose: bool) -> (result: Graph) {
+    if do_transpose {
+        return transpose(g);
+    }
+    return g;
+}
+
+fn copy_root_step(out: [u64; 256], i: u64, roots: [u64; 8], root_count: u64) -> (result: [u64; 256]) {
+    if i < root_count {
+        return replace(out, i, roots[i]);
+    }
+    return out;
+}
+
+record JoinSummaryOut {
+    edge_prefix: [Edge; 16],
+    count: u64,
+    truncated: bool,
+    src_sum: u64,
+    dst_sum: u64
+}
+
+fn copy_edge16_step(out: [Edge; 16], i: u64, g: Graph) -> (result: [Edge; 16]) {
+    if i < g.count {
+        return replace(out, i, g.edges[i]);
+    }
+    return out;
+}
+
+record EdgeSum {
+    src_sum: u64,
+    dst_sum: u64
+}
+
+fn edge_sum_step(acc: EdgeSum, i: u64, g: Graph) -> (result: EdgeSum) {
+    if i < g.count {
+        let e: Edge = g.edges[i];
+        return EdgeSum { src_sum: acc.src_sum +% e.src, dst_sum: acc.dst_sum +% e.dst };
+    }
+    return acc;
+}
+
+fn candidate_join16(
+    r1_edges: [Edge; 16],
+    r1_count: u64,
+    r2_edges: [Edge; 16],
+    r2_count: u64
+) -> (result: JoinSummaryOut) {
+    let seed1: GraphBuildFold = GraphBuildFold { g: empty(), dup_count: 0, fail_count: 0 };
+    iterate i over r1_edges carrying b1: GraphBuildFold = seed1 {
+        next b1 = build_graph_step(b1, i, r1_edges, r1_count);
+    }
+    let seed2: GraphBuildFold = GraphBuildFold { g: empty(), dup_count: 0, fail_count: 0 };
+    iterate i over r2_edges carrying b2: GraphBuildFold = seed2 {
+        next b2 = build_graph_step(b2, i, r2_edges, r2_count);
+    }
+    let j: JoinOut = join(b1.g, b2.g);
+    let z: [Edge; 16] = [Edge { src: 0, dst: 0 }; 16];
+    iterate i over z carrying pref: [Edge; 16] = z {
+        next pref = copy_edge16_step(pref, i, j.graph);
+    }
+    iterate i over j.graph.edges carrying sums: EdgeSum = EdgeSum { src_sum: 0, dst_sum: 0 } {
+        next sums = edge_sum_step(sums, i, j.graph);
+    }
+    return JoinSummaryOut {
+        edge_prefix: pref,
+        count: j.graph.count,
+        truncated: j.truncated,
+        src_sum: sums.src_sum,
+        dst_sum: sums.dst_sum
+    };
+}
+
+record NeighborsSummaryOut {
+    nodes_prefix: [u64; 16],
+    count: u64,
+    out_deg: u64,
+    has_probe_edge: bool
+}
+
+fn copy_prefix16_step(out: [u64; 16], i: u64, arr: [u64; 256], count: u64) -> (result: [u64; 16]) {
+    if i < count {
+        return replace(out, i, arr[i]);
+    }
+    return out;
+}
+
+fn candidate_neighbors32(
+    raw_edges: [Edge; 32],
+    edge_count: u64,
+    node: u64,
+    probe_dst: u64
+) -> (result: NeighborsSummaryOut) {
+    let built: GraphBuildFold = build_graph32(raw_edges, edge_count);
+    let nbrs: NeighborsOut = neighbors(built.g, node);
+    let z: [u64; 16] = [0; 16];
+    iterate i over z carrying pref: [u64; 16] = z {
+        next pref = copy_prefix16_step(pref, i, nbrs.nodes, nbrs.count);
+    }
+    return NeighborsSummaryOut {
+        nodes_prefix: pref,
+        count: nbrs.count,
+        out_deg: out_degree(built.g, node),
+        has_probe_edge: has_edge(built.g, node, probe_dst)
+    };
+}
+
+// Large-scale synthetic chain/DAG stress test: builds a chain of `chain_len`
+// edges (up to 255 edges, 256 nodes) and runs forward + transposed closure.
+record ChainBuildFold {
+    g: Graph,
+    idx: u64
+}
+
+fn chain_build_step(acc: ChainBuildFold, chain_len: u64) -> (result: ChainBuildFold) {
+    if acc.idx >= chain_len || acc.idx >= 255 {
+        return ChainBuildFold { ..acc, idx: acc.idx +% 1 };
+    }
+    let added: AddEdgeOut = add_edge(acc.g, acc.idx +% 1, acc.idx +% 2);
+    return ChainBuildFold { g: added.graph, idx: acc.idx +% 1 };
+}
+
+fn candidate_scaled_chain(
+    chain_len: u64,
+    root: u64,
+    max_depth: u64,
+    max_nodes: u64,
+    use_transpose: bool
+) -> (result: ClosureSummaryOut) {
+    let seed: ChainBuildFold = ChainBuildFold { g: empty(), idx: 0 };
+    iterate s up_to 255 carrying built: ChainBuildFold = seed {
+        next built = chain_build_step(built, chain_len);
+    }
+    let g: Graph = select_graph_transpose(built.g, use_transpose);
+    return summarize_closure(closure_from(g, root, max_depth, max_nodes));
+}

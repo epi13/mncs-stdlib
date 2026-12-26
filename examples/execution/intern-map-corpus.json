@@ -1,0 +1,206 @@
+{
+ "schema_version": "0.1",
+ "name": "intern-map",
+ "cases": [
+  {
+   "id": "map-full",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.intern_map.v1",
+     "function": "candidate_map_capacity"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 256
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "MapCapacityOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.intern_map.v1::MapCapacityOut::all_filled_ok%3Abool%3Bfinal_count%3Au64%3Bmissing_contains%3Abool%3Boverflow_ok%3Abool%3Bupdate_ok%3Abool%3Bupdate_updated%3Abool%3Bupdated_val%3Au64%3B",
+      "fields": [
+       [
+        "all_filled_ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "final_count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 256
+         }
+        }
+       ],
+       [
+        "missing_contains",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ],
+       [
+        "overflow_ok",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ],
+       [
+        "update_ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "update_updated",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "updated_val",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 999999
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "intern-full",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.intern_map.v1",
+     "function": "candidate_intern_capacity"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 128
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "InternCapacityOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.intern_map.v1::InternCapacityOut::all_filled_ok%3Abool%3Bbad_id_found%3Abool%3Bdup_id%3Au64%3Bdup_inserted%3Abool%3Bdup_ok%3Abool%3Bfinal_count%3Au64%3Bmissing_found%3Abool%3Boverflow_ok%3Abool%3B",
+      "fields": [
+       [
+        "all_filled_ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "bad_id_found",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ],
+       [
+        "dup_id",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 42
+         }
+        }
+       ],
+       [
+        "dup_inserted",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ],
+       [
+        "dup_ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "final_count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 128
+         }
+        }
+       ],
+       [
+        "missing_found",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ],
+       [
+        "overflow_ok",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

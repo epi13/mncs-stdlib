@@ -1,6 +1,6 @@
 # MNCS standard library — module catalog
 
-This tree is the library itself: 64 MNCS modules, semantically
+This tree is the library itself: 68 MNCS modules, semantically
 authoritative at the MNCS level. Consumers bind to these modules by
 identity and bounded agreement, never by re-implementing the same
 helpers ad hoc.
@@ -73,6 +73,9 @@ form of this table.
 | `std/json.mncs` | `mncs.std.json.v1` | 0.13 | mncs.std.json — bounded JSON recognition. |
 | `std/json_cursor.mncs` | `mncs.std.json_cursor.v1` | 0.10 | Bounded token spans plus strict streaming validation that reuses UTF-8 and escape checks. |
 | `std/json_emit.mncs` | `mncs.std.json_emit.v1` | 0.13 | mncs.std.json_emit — bounded canonical JSON emission. |
+| `std/json_jcs.mncs` | `mncs.std.json_jcs.v1` | 0.19 | Bounded UTF-16 key ordering, escaping and integer JSON emission. |
+| `std/intern_map.mncs` | `mncs.std.intern_map.v1` | 0.13 | Bounded string interning and integer lookup. |
+| `std/relation_graph.mncs` | `mncs.std.relation_graph.v1` | 0.13 | Bounded graph traversal, transpose and join. |
 | `std/json_projection.mncs` | `mncs.std.json_projection.v1` | 0.13 | mncs.std.json.projection — bounded raw key/value projections. |
 | `std/json_stream.mncs` | `mncs.std.json_stream.v1` | 0.13 | mncs.std.json_stream — scalar structural JSON stream state. |
 | `std/platform.mncs` | `mncs.std.platform.v1` | 0.6 | mncs.std.platform — portable finite-domain platform vocabulary. |
@@ -179,3 +182,16 @@ filesystem roots (`MNCS_LIBRARY_PATH`, `MNCS_STDLIB_ROOT`, or the
 toolchain default) for development, the bundle pin
 (`dist/stdlib-bundle.json`) for distribution. The minimal witness is
 `examples/source/library-consumer.mncs`. See `docs/bundle.md`.
+
+## Experimental bounded kernels
+
+The intern map, relation graph and integer JSON writer have 38 executable
+research-bytecode examples. Their returned values match the corpus. Proof
+obligations remain UNKNOWN. The writer accepts already-canonical raw fragments
+from its caller. It does not implement general floating-point serialization.
+
+At the recorded eight-million-step budget the portable WASM experiments
+exhaust fuel on both full tables and the oversized JSON case. The C11 arena
+exhausts on the two large JSON cases. Use these as resource regressions when
+changing aggregate lowering. Do not rely on these kernels for signed production
+payloads until their required execution profile and obligations are verified.

@@ -1,0 +1,624 @@
+mncs 0.13;
+
+// mncs.std.intern_map — bounded FNV-1a open-addressed string/digest interning table and u64 map.
+//
+// Provides two allocation-free, total, deterministic associative structures
+// suitable for SHA-256 hex digests, module names, paths, and graph node IDs:
+//   1. `InternTable`: up to 128 distinct byte keys (each up to 64 bytes) stored
+//      with zero-padded canonical tails and indexed by a 256-bucket FNV-1a
+//      open-addressed hash table with linear probing (load factor <= 0.5).
+//   2. `U64Map`: up to 256 `u64 -> u64` entries in a 256-bucket FNV-1a
+//      open-addressed hash table with linear probing and in-place updates.
+//
+// Collision handling is deterministic (linear probing modulo 256). Over-length
+// keys (> 64 bytes) and capacity exhaustion fail closed (`ok = false`) without
+// modifying state or silently truncating.
+module mncs.std.intern_map.v1;
+
+use mncs.std.fnv1a.v1 as fnv;
+
+// Canonical stored key: unused tail bytes at indices >= `len` are always 0.
+record InternEntry {
+    key: [byte; 64],
+    len: u64
+}
+
+// Bounded string/digest interning table.
+// `buckets[b] == 0` means empty; `buckets[b] == id + 1` means occupied by
+// `entries[id]`.
+record InternTable {
+    entries: [InternEntry; 128],
+    buckets: [u64; 256],
+    count: u64
+}
+
+record InternOut {
+    table: InternTable,
+    id: u64,
+    inserted: bool,
+    ok: bool
+}
+
+record LookupOut {
+    found: bool,
+    id: u64
+}
+
+record KeyOut {
+    key: [byte; 64],
+    len: u64,
+    found: bool
+}
+
+record InternProbe {
+    slot: u64,
+    found: bool,
+    id: u64,
+    done: bool
+}
+
+// Bounded `u64 -> u64` open-addressed hash map (up to 256 entries).
+record U64Map {
+    keys: [u64; 256],
+    vals: [u64; 256],
+    occupied: [bool; 256],
+    count: u64
+}
+
+record MapPutOut {
+    map: U64Map,
+    inserted: bool,
+    updated: bool,
+    ok: bool
+}
+
+record MapGetOut {
+    found: bool,
+    value: u64
+}
+
+record MapProbe {
+    slot: u64,
+    found: bool,
+    empty_found: bool,
+    done: bool
+}
+
+// --- Key hashing, equality, and canonicalization ---
+
+fn hash_key_step(h: u64, live: bool, value: byte) -> (result: u64) {
+    if live {
+        return fnv.step(h, value);
+    }
+    return h;
+}
+
+fn hash_key64(key: [byte; 64], key_len: u64) -> (result: u64) {
+    let seed: u64 = fnv.offset_basis();
+    iterate i over key carrying h: u64 = seed {
+        next h = hash_key_step(h, i < key_len, key[i]);
+    }
+    return h;
+}
+
+fn key_eq_step(eq: bool, live: bool, a: byte, b: byte) -> (result: bool) {
+    if !eq || !live {
+        return eq;
+    }
+    return a == b;
+}
+
+fn keys_equal(a: [byte; 64], a_len: u64, b: [byte; 64], b_len: u64) -> (result: bool) {
+    if a_len != b_len {
+        return false;
+    }
+    iterate i over a carrying eq: bool = true {
+        next eq = key_eq_step(eq, i < a_len, a[i], b[i]);
+    }
+    return eq;
+}
+
+fn canonicalize_key_step(out: [byte; 64], i: u64, key_len: u64, value: byte) -> (result: [byte; 64]) {
+    if i < key_len {
+        return replace(out, i, value);
+    }
+    return out;
+}
+
+// Copy `key[0..key_len)` into a clean zero-padded 64-byte buffer.
+fn canonicalize_key(key: [byte; 64], key_len: u64) -> (result: [byte; 64]) {
+    let z: [byte; 64] = [0; 64];
+    iterate i over key carrying out: [byte; 64] = z {
+        next out = canonicalize_key_step(out, i, key_len, key[i]);
+    }
+    return out;
+}
+
+// --- InternTable operations ---
+
+fn empty() -> (result: InternTable) {
+    let blank_entry: InternEntry = InternEntry { key: [0; 64], len: 0 };
+    return InternTable {
+        entries: [blank_entry; 128],
+        buckets: [0; 256],
+        count: 0
+    };
+}
+
+fn count(table: InternTable) -> (result: u64) {
+    return table.count;
+}
+
+fn intern_probe_step(
+    st: InternProbe,
+    table: InternTable,
+    key: [byte; 64],
+    key_len: u64
+) -> (result: InternProbe) {
+    if st.done {
+        return st;
+    }
+    let tag: u64 = table.buckets[st.slot];
+    if tag == 0 {
+        return InternProbe { slot: st.slot, found: false, id: 0, done: true };
+    }
+    let entry_id: u64 = tag -% 1;
+    if entry_id < 128 && entry_id < table.count {
+        let entry: InternEntry = table.entries[entry_id];
+        if keys_equal(entry.key, entry.len, key, key_len) {
+            return InternProbe { slot: st.slot, found: true, id: entry_id, done: true };
+        }
+    }
+    return InternProbe {
+        slot: (st.slot +% 1) & 255,
+        found: false,
+        id: 0,
+        done: false
+    };
+}
+
+fn probe_intern(table: InternTable, key: [byte; 64], key_len: u64) -> (result: InternProbe) {
+    let start: u64 = hash_key64(key, key_len) & 255;
+    let seed: InternProbe = InternProbe {
+        slot: start,
+        found: false,
+        id: 0,
+        done: false
+    };
+    iterate step up_to 256 carrying st: InternProbe = seed {
+        next st = intern_probe_step(st, table, key, key_len);
+    }
+    return st;
+}
+
+// Intern `key[0..key_len)`. Returns existing id if already present, inserts
+// and returns new id if room remains, or fails closed (`ok = false`) if
+// `key_len > 64` or the 128-entry table is full.
+fn intern(table: InternTable, key: [byte; 64], key_len: u64) -> (result: InternOut) {
+    if key_len > 64 {
+        return InternOut { table: table, id: 0, inserted: false, ok: false };
+    }
+    let probed: InternProbe = probe_intern(table, key, key_len);
+    if probed.found {
+        return InternOut { table: table, id: probed.id, inserted: false, ok: true };
+    }
+    if !probed.done || table.count >= 128 {
+        return InternOut { table: table, id: 0, inserted: false, ok: false };
+    }
+    let new_id: u64 = table.count;
+    let clean: InternEntry = InternEntry {
+        key: canonicalize_key(key, key_len),
+        len: key_len
+    };
+    let next_table: InternTable = InternTable {
+        entries: replace(table.entries, new_id, clean),
+        buckets: replace(table.buckets, probed.slot, new_id +% 1),
+        count: table.count +% 1
+    };
+    return InternOut { table: next_table, id: new_id, inserted: true, ok: true };
+}
+
+fn lookup(table: InternTable, key: [byte; 64], key_len: u64) -> (result: LookupOut) {
+    if key_len > 64 {
+        return LookupOut { found: false, id: 0 };
+    }
+    let probed: InternProbe = probe_intern(table, key, key_len);
+    return LookupOut { found: probed.found, id: probed.id };
+}
+
+fn key_at(table: InternTable, id: u64) -> (result: KeyOut) {
+    if id < table.count && id < 128 {
+        let entry: InternEntry = table.entries[id];
+        return KeyOut { key: entry.key, len: entry.len, found: true };
+    }
+    return KeyOut { key: [0; 64], len: 0, found: false };
+}
+
+// --- U64Map operations ---
+
+// Hash a u64 key via 8 little-endian FNV-1a byte steps.
+fn hash_u64(key: u64) -> (result: u64) {
+    let h0: u64 = fnv.offset_basis();
+    let h1: u64 = fnv.step(h0, (key & 255) as byte);
+    let h2: u64 = fnv.step(h1, ((key >> 8) & 255) as byte);
+    let h3: u64 = fnv.step(h2, ((key >> 16) & 255) as byte);
+    let h4: u64 = fnv.step(h3, ((key >> 24) & 255) as byte);
+    let h5: u64 = fnv.step(h4, ((key >> 32) & 255) as byte);
+    let h6: u64 = fnv.step(h5, ((key >> 40) & 255) as byte);
+    let h7: u64 = fnv.step(h6, ((key >> 48) & 255) as byte);
+    return fnv.step(h7, ((key >> 56) & 255) as byte);
+}
+
+fn map_empty() -> (result: U64Map) {
+    return U64Map {
+        keys: [0; 256],
+        vals: [0; 256],
+        occupied: [false; 256],
+        count: 0
+    };
+}
+
+fn map_count(m: U64Map) -> (result: u64) {
+    return m.count;
+}
+
+fn map_probe_step(st: MapProbe, m: U64Map, key: u64) -> (result: MapProbe) {
+    if st.done {
+        return st;
+    }
+    if !m.occupied[st.slot] {
+        return MapProbe { slot: st.slot, found: false, empty_found: true, done: true };
+    }
+    if m.keys[st.slot] == key {
+        return MapProbe { slot: st.slot, found: true, empty_found: false, done: true };
+    }
+    return MapProbe {
+        slot: (st.slot +% 1) & 255,
+        found: false,
+        empty_found: false,
+        done: false
+    };
+}
+
+fn probe_map(m: U64Map, key: u64) -> (result: MapProbe) {
+    let start: u64 = hash_u64(key) & 255;
+    let seed: MapProbe = MapProbe {
+        slot: start,
+        found: false,
+        empty_found: false,
+        done: false
+    };
+    iterate step up_to 256 carrying st: MapProbe = seed {
+        next st = map_probe_step(st, m, key);
+    }
+    return st;
+}
+
+// Insert or update `(key, value)`. Existing keys update in place even when
+// the map is full; inserting a new key into a full 256-entry map fails closed.
+fn map_put(m: U64Map, key: u64, value: u64) -> (result: MapPutOut) {
+    let probed: MapProbe = probe_map(m, key);
+    if probed.found {
+        let updated_map: U64Map = U64Map {
+            ..m,
+            vals: replace(m.vals, probed.slot, value)
+        };
+        return MapPutOut {
+            map: updated_map,
+            inserted: false,
+            updated: true,
+            ok: true
+        };
+    }
+    if !probed.empty_found || m.count >= 256 {
+        return MapPutOut {
+            map: m,
+            inserted: false,
+            updated: false,
+            ok: false
+        };
+    }
+    let next_map: U64Map = U64Map {
+        keys: replace(m.keys, probed.slot, key),
+        vals: replace(m.vals, probed.slot, value),
+        occupied: replace(m.occupied, probed.slot, true),
+        count: m.count +% 1
+    };
+    return MapPutOut {
+        map: next_map,
+        inserted: true,
+        updated: false,
+        ok: true
+    };
+}
+
+fn map_get(m: U64Map, key: u64) -> (result: MapGetOut) {
+    let probed: MapProbe = probe_map(m, key);
+    if probed.found {
+        return MapGetOut { found: true, value: m.vals[probed.slot] };
+    }
+    return MapGetOut { found: false, value: 0 };
+}
+
+fn map_contains(m: U64Map, key: u64) -> (result: bool) {
+    let probed: MapProbe = probe_map(m, key);
+    return probed.found;
+}
+
+// --- Executable entry points for backend differential corpora ---
+
+record InternBatchOut {
+    ids: [u64; 8],
+    inserted_mask: u64,
+    ok_mask: u64,
+    final_count: u64,
+    reverse_ok: bool
+}
+
+record InternBatchFold {
+    table: InternTable,
+    ids: [u64; 8],
+    inserted_mask: u64,
+    ok_mask: u64,
+    reverse_ok: bool
+}
+
+fn set_bit(mask: u64, idx: u64, flag: bool) -> (result: u64) {
+    if flag {
+        let one: u64 = 1;
+        return mask | (one << idx);
+    }
+    return mask;
+}
+
+fn intern_batch_step(
+    acc: InternBatchFold,
+    i: u64,
+    keys: [InternEntry; 8],
+    n: u64
+) -> (result: InternBatchFold) {
+    if i >= n {
+        return acc;
+    }
+    let k: InternEntry = keys[i];
+    let res: InternOut = intern(acc.table, k.key, k.len);
+    let rev_ok: bool = select(
+        res.ok,
+        keys_equal(key_at(res.table, res.id).key, key_at(res.table, res.id).len, k.key, k.len)
+            && key_at(res.table, res.id).found
+            && lookup(res.table, k.key, k.len).found
+            && lookup(res.table, k.key, k.len).id == res.id,
+        true
+    );
+    return InternBatchFold {
+        table: res.table,
+        ids: replace(acc.ids, i, res.id),
+        inserted_mask: set_bit(acc.inserted_mask, i, res.inserted),
+        ok_mask: set_bit(acc.ok_mask, i, res.ok),
+        reverse_ok: acc.reverse_ok && rev_ok
+    };
+}
+
+fn candidate_intern_batch(keys: [InternEntry; 8], n: u64) -> (result: InternBatchOut) {
+    let seed: InternBatchFold = InternBatchFold {
+        table: empty(),
+        ids: [0; 8],
+        inserted_mask: 0,
+        ok_mask: 0,
+        reverse_ok: true
+    };
+    iterate i over keys carrying acc: InternBatchFold = seed {
+        next acc = intern_batch_step(acc, i, keys, n);
+    }
+    return InternBatchOut {
+        ids: acc.ids,
+        inserted_mask: acc.inserted_mask,
+        ok_mask: acc.ok_mask,
+        final_count: count(acc.table),
+        reverse_ok: acc.reverse_ok
+    };
+}
+
+// Fill the 128-entry intern table with synthetic 2-byte keys, then verify
+// re-interning an existing key succeeds while a 129th distinct key fails closed.
+record FillInternFold {
+    table: InternTable,
+    idx: u64,
+    all_ok: bool
+}
+
+fn make_seq_key(idx: u64) -> (result: [byte; 64]) {
+    let z: [byte; 64] = [0; 64];
+    let b0: byte = ((idx / 16) +% 65) as byte;
+    let b1: byte = ((idx % 16) +% 97) as byte;
+    return replace(replace(z, 0, b0), 1, b1);
+}
+
+fn fill_intern_step(acc: FillInternFold, target: u64) -> (result: FillInternFold) {
+    if acc.idx >= target {
+        return FillInternFold { ..acc, idx: acc.idx +% 1 };
+    }
+    let k: [byte; 64] = make_seq_key(acc.idx);
+    let res: InternOut = intern(acc.table, k, 2);
+    return FillInternFold {
+        table: res.table,
+        idx: acc.idx +% 1,
+        all_ok: acc.all_ok && res.ok && res.inserted && res.id == acc.idx
+    };
+}
+
+record InternCapacityOut {
+    all_filled_ok: bool,
+    final_count: u64,
+    dup_ok: bool,
+    dup_inserted: bool,
+    dup_id: u64,
+    overflow_ok: bool,
+    missing_found: bool,
+    bad_id_found: bool
+}
+
+fn candidate_intern_capacity(fill_count: u64) -> (result: InternCapacityOut) {
+    let seed: FillInternFold = FillInternFold {
+        table: empty(),
+        idx: 0,
+        all_ok: true
+    };
+    iterate s up_to 128 carrying acc: FillInternFold = seed {
+        next acc = fill_intern_step(acc, fill_count);
+    }
+    let existing_key: [byte; 64] = make_seq_key(42);
+    let dup_res: InternOut = intern(acc.table, existing_key, 2);
+    let extra_key: [byte; 64] = make_seq_key(200);
+    let overflow_res: InternOut = intern(dup_res.table, extra_key, 2);
+    let missing: LookupOut = lookup(overflow_res.table, extra_key, 2);
+    let bad_id: KeyOut = key_at(overflow_res.table, 128);
+    return InternCapacityOut {
+        all_filled_ok: acc.all_ok,
+        final_count: count(overflow_res.table),
+        dup_ok: dup_res.ok,
+        dup_inserted: dup_res.inserted,
+        dup_id: dup_res.id,
+        overflow_ok: overflow_res.ok,
+        missing_found: missing.found,
+        bad_id_found: bad_id.found
+    };
+}
+
+record MapBatchOut {
+    vals: [u64; 8],
+    found_mask: u64,
+    inserted_mask: u64,
+    updated_mask: u64,
+    ok_mask: u64,
+    final_count: u64
+}
+
+record MapBatchFold {
+    map: U64Map,
+    inserted_mask: u64,
+    updated_mask: u64,
+    ok_mask: u64
+}
+
+fn map_batch_put_step(
+    acc: MapBatchFold,
+    i: u64,
+    keys: [u64; 8],
+    vals: [u64; 8],
+    n: u64
+) -> (result: MapBatchFold) {
+    if i >= n {
+        return acc;
+    }
+    let res: MapPutOut = map_put(acc.map, keys[i], vals[i]);
+    return MapBatchFold {
+        map: res.map,
+        inserted_mask: set_bit(acc.inserted_mask, i, res.inserted),
+        updated_mask: set_bit(acc.updated_mask, i, res.updated),
+        ok_mask: set_bit(acc.ok_mask, i, res.ok)
+    };
+}
+
+record MapReadFold {
+    vals: [u64; 8],
+    found_mask: u64
+}
+
+fn map_batch_get_step(
+    acc: MapReadFold,
+    i: u64,
+    m: U64Map,
+    queries: [u64; 8],
+    qn: u64
+) -> (result: MapReadFold) {
+    if i >= qn {
+        return acc;
+    }
+    let g: MapGetOut = map_get(m, queries[i]);
+    return MapReadFold {
+        vals: replace(acc.vals, i, g.value),
+        found_mask: set_bit(acc.found_mask, i, g.found && map_contains(m, queries[i]))
+    };
+}
+
+fn candidate_map_batch(
+    keys: [u64; 8],
+    vals: [u64; 8],
+    n: u64,
+    queries: [u64; 8],
+    qn: u64
+) -> (result: MapBatchOut) {
+    let seed: MapBatchFold = MapBatchFold {
+        map: map_empty(),
+        inserted_mask: 0,
+        updated_mask: 0,
+        ok_mask: 0
+    };
+    iterate i over keys carrying acc: MapBatchFold = seed {
+        next acc = map_batch_put_step(acc, i, keys, vals, n);
+    }
+    let rseed: MapReadFold = MapReadFold { vals: [0; 8], found_mask: 0 };
+    iterate i over queries carrying racc: MapReadFold = rseed {
+        next racc = map_batch_get_step(racc, i, acc.map, queries, qn);
+    }
+    return MapBatchOut {
+        vals: racc.vals,
+        found_mask: racc.found_mask,
+        inserted_mask: acc.inserted_mask,
+        updated_mask: acc.updated_mask,
+        ok_mask: acc.ok_mask,
+        final_count: map_count(acc.map)
+    };
+}
+
+record FillMapFold {
+    map: U64Map,
+    idx: u64,
+    all_ok: bool
+}
+
+fn fill_map_step(acc: FillMapFold, target: u64) -> (result: FillMapFold) {
+    if acc.idx >= target {
+        return FillMapFold { ..acc, idx: acc.idx +% 1 };
+    }
+    let k: u64 = acc.idx *% 1000003 +% 7;
+    let v: u64 = acc.idx *% 31 +% 1;
+    let res: MapPutOut = map_put(acc.map, k, v);
+    return FillMapFold {
+        map: res.map,
+        idx: acc.idx +% 1,
+        all_ok: acc.all_ok && res.ok && res.inserted
+    };
+}
+
+record MapCapacityOut {
+    all_filled_ok: bool,
+    final_count: u64,
+    update_ok: bool,
+    update_updated: bool,
+    updated_val: u64,
+    overflow_ok: bool,
+    missing_contains: bool
+}
+
+fn candidate_map_capacity(fill_count: u64) -> (result: MapCapacityOut) {
+    let seed: FillMapFold = FillMapFold { map: map_empty(), idx: 0, all_ok: true };
+    iterate s up_to 256 carrying acc: FillMapFold = seed {
+        next acc = fill_map_step(acc, fill_count);
+    }
+    let existing_k: u64 = 100 *% 1000003 +% 7;
+    let upd: MapPutOut = map_put(acc.map, existing_k, 999999);
+    let extra_k: u64 = 300 *% 1000003 +% 7;
+    let ovf: MapPutOut = map_put(upd.map, extra_k, 123);
+    let got: MapGetOut = map_get(ovf.map, existing_k);
+    return MapCapacityOut {
+        all_filled_ok: acc.all_ok,
+        final_count: map_count(ovf.map),
+        update_ok: upd.ok,
+        update_updated: upd.updated,
+        updated_val: got.value,
+        overflow_ok: ovf.ok,
+        missing_contains: map_contains(ovf.map, extra_k)
+    };
+}

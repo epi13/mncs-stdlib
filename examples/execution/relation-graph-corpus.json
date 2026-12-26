@@ -1,0 +1,1658 @@
+{
+ "schema_version": "0.1",
+ "name": "relation-graph",
+ "cases": [
+  {
+   "id": "chain-4-5-False",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.relation_graph.v1",
+     "function": "candidate_scaled_chain"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 1
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 5
+      }
+     },
+     {
+      "boolean": {
+       "value": false
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "ClosureSummaryOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.relation_graph.v1::ClosureSummaryOut::count%3Au64%3Bdepth_reached%3Au64%3Bok%3Abool%3Breached_prefix%3A%5Bu64%3B%2032%5D%3Bsum%3Au64%3Btruncated%3Abool%3B",
+      "fields": [
+       [
+        "count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 5
+         }
+        }
+       ],
+       [
+        "depth_reached",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 4
+         }
+        }
+       ],
+       [
+        "ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "reached_prefix",
+        {
+         "sequence": {
+          "values": [
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 1
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 2
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 3
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 4
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 5
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           }
+          ]
+         }
+        }
+       ],
+       [
+        "sum",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 15
+         }
+        }
+       ],
+       [
+        "truncated",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "chain-2-5-False",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.relation_graph.v1",
+     "function": "candidate_scaled_chain"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 1
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 2
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 5
+      }
+     },
+     {
+      "boolean": {
+       "value": false
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "ClosureSummaryOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.relation_graph.v1::ClosureSummaryOut::count%3Au64%3Bdepth_reached%3Au64%3Bok%3Abool%3Breached_prefix%3A%5Bu64%3B%2032%5D%3Bsum%3Au64%3Btruncated%3Abool%3B",
+      "fields": [
+       [
+        "count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 3
+         }
+        }
+       ],
+       [
+        "depth_reached",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 2
+         }
+        }
+       ],
+       [
+        "ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "reached_prefix",
+        {
+         "sequence": {
+          "values": [
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 1
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 2
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 3
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           }
+          ]
+         }
+        }
+       ],
+       [
+        "sum",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 6
+         }
+        }
+       ],
+       [
+        "truncated",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "chain-4-5-True",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.relation_graph.v1",
+     "function": "candidate_scaled_chain"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 5
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 5
+      }
+     },
+     {
+      "boolean": {
+       "value": true
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "ClosureSummaryOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.relation_graph.v1::ClosureSummaryOut::count%3Au64%3Bdepth_reached%3Au64%3Bok%3Abool%3Breached_prefix%3A%5Bu64%3B%2032%5D%3Bsum%3Au64%3Btruncated%3Abool%3B",
+      "fields": [
+       [
+        "count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 5
+         }
+        }
+       ],
+       [
+        "depth_reached",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 4
+         }
+        }
+       ],
+       [
+        "ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "reached_prefix",
+        {
+         "sequence": {
+          "values": [
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 1
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 2
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 3
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 4
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 5
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           }
+          ]
+         }
+        }
+       ],
+       [
+        "sum",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 15
+         }
+        }
+       ],
+       [
+        "truncated",
+        {
+         "boolean": {
+          "value": false
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "chain-4-0-False",
+   "request": {
+    "schema_version": "0.1",
+    "step_budget": 8000000,
+    "target": {
+     "module": "mncs.std.relation_graph.v1",
+     "function": "candidate_scaled_chain"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 1
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 4
+      }
+     },
+     {
+      "integer": {
+       "type": {
+        "bits": 64,
+        "signed": false
+       },
+       "value": 0
+      }
+     },
+     {
+      "boolean": {
+       "value": false
+      }
+     }
+    ]
+   },
+   "expected": [
+    {
+     "record": {
+      "name": "ClosureSummaryOut",
+      "type_identity": "mncs:0.2:record-type:mncs.std.relation_graph.v1::ClosureSummaryOut::count%3Au64%3Bdepth_reached%3Au64%3Bok%3Abool%3Breached_prefix%3A%5Bu64%3B%2032%5D%3Bsum%3Au64%3Btruncated%3Abool%3B",
+      "fields": [
+       [
+        "count",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 0
+         }
+        }
+       ],
+       [
+        "depth_reached",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 0
+         }
+        }
+       ],
+       [
+        "ok",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ],
+       [
+        "reached_prefix",
+        {
+         "sequence": {
+          "values": [
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           },
+           {
+            "integer": {
+             "type": {
+              "bits": 64,
+              "signed": false
+             },
+             "value": 0
+            }
+           }
+          ]
+         }
+        }
+       ],
+       [
+        "sum",
+        {
+         "integer": {
+          "type": {
+           "bits": 64,
+           "signed": false
+          },
+          "value": 0
+         }
+        }
+       ],
+       [
+        "truncated",
+        {
+         "boolean": {
+          "value": true
+         }
+        }
+       ]
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

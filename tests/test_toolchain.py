@@ -345,3 +345,24 @@ def test_bundle_only_resolution(root, mncs_bin):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout)["valid"]
+
+
+@pytest.mark.parametrize("module,count", [
+    ("intern_map", 2), ("relation_graph", 4), ("json_jcs", 32),
+])
+def test_bounded_execution_cases(root, library_root, mncs_bin, tmp_path, module, count):
+    """Behavioral parity only. Unresolved proof obligations remain UNKNOWN."""
+    output = tmp_path / module
+    corpus = module.replace("_", "-") + "-corpus.json"
+    result = run_mncs(mncs_bin, [
+        "experiment", "run", os.path.join(library_root, "std", module + ".mncs"),
+        "--backend", "research-bytecode", "--corpus",
+        os.path.join(root, "examples/execution", corpus),
+        "--output-dir", str(output),
+    ], library_root)
+    assert result.returncode == 0, result.stderr
+    report = json.loads((output / "result.json").read_text(encoding="utf-8"))
+    assert report["status"] in ("PASS", "UNKNOWN")
+    assert len(report["cases"]) == count
+    assert all(row["status"] == "returned" and row["expectation_met"] is True
+               for row in report["cases"])

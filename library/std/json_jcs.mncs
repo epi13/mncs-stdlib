@@ -1,0 +1,954 @@
+mncs 0.19;
+
+// mncs.std.json_jcs — RFC 8785 Canonical JSON (JCS) writer, UTF-16 key comparator, and sorted object emitter.
+//
+// Builds on the bounded writer design of `mncs.std.json_emit.v1` while scaling
+// output capacity to 4096 bytes (Profile 0.19) and implementing integer-only RFC 8785
+// canonicalization semantics:
+//   - RFC 8785 §3.2.2.2 string escaping (`\b`, `\t`, `\n`, `\f`, `\r`, `\"`,
+//     `\\`, `\u00xx` lowercase hex for remaining U+0000..U+001F control codes,
+//     all other valid UTF-8 bytes emitted verbatim without escaping `/`).
+//   - Strict UTF-8 validation via `mncs.std.utf8_primitives.v1` and
+//     `mncs.std.utf8_scalar.v1`; invalid UTF-8 fails closed (`ok = false`).
+//   - RFC 8785 §3.2.3 UTF-16 code-unit key comparison (`compare_utf16_keys`)
+//     and deterministic sorted object emission (`emit_sorted_object`),
+//     including supplementary-plane vs BMP U+E000..U+FFFF ordering and
+//     duplicate-key rejection.
+//   - Canonical minimal decimal formatting for `i64` and `u64`, plus explicit
+//     signed-magnitude emission normalizing `-0` to `0`.
+//   - Strict container discipline (up to 64 nesting levels, typed object vs
+//     array stack, no dangling keys, no trailing root values).
+//
+// Every operation is total, pure, and allocation-free. Capacity overflow,
+// invalid UTF-8, duplicate object keys, or container misuse poison `ok = false`
+// and never silently truncate or trap.
+module mncs.std.json_jcs.v1;
+
+use mncs.std.utf8_primitives.v1 as utf8p;
+use mncs.std.utf8_scalar.v1 as utf8s;
+
+// Bounded RFC 8785 emission cursor with 4096-byte storage.
+// `is_obj_mask` stores one bit per open container (bit `depth - 1` is 1 for
+// object, 0 for array), supporting up to 64 nested containers.
+// `first` is true when no comma is needed before the next item; `expect_val`
+// is true when a value is structurally permitted at the current cursor.
+record JcsWriter {
+    buf: [byte; 4096],
+    len: u64,
+    depth: u64,
+    is_obj_mask: u64,
+    first: bool,
+    expect_val: bool,
+    ok: bool
+}
+
+// Completion witness for a JCS document.
+record JcsEmitted {
+    len: u64,
+    closed: bool,
+    ok: bool
+}
+
+// UTF-16 code-unit comparison outcome: order is -1 (a < b), 0 (a == b),
+// or 1 (a > b); valid is false if either input is malformed UTF-8 or has
+// length exceeding its backing array.
+record KeyCompareOut {
+    order: i64,
+    valid: bool
+}
+
+// Tagged field value for deterministic sorted object emission (`emit_sorted_object`).
+// `kind`: 0=null, 1=bool, 2=i64, 3=u64, 4=string (UTF-8, escaped on emit),
+// 5=raw_json (pre-canonicalized valid UTF-8 JSON value bytes).
+record JcsField {
+    key: [byte; 64],
+    key_len: u64,
+    kind: u64,
+    bool_val: bool,
+    int_val: i64,
+    uint_val: u64,
+    val_bytes: [byte; 128],
+    val_len: u64
+}
+
+record Utf8CheckState {
+    need: u64,
+    lead: byte,
+    expect_first: bool,
+    valid: bool
+}
+
+record Utf16Unit {
+    hi: u64,
+    lo: u64
+}
+
+record CompareFold {
+    pos_a: u64,
+    pos_b: u64,
+    order: i64,
+    decided: bool
+}
+
+record Digits {
+    rest: u64,
+    div: u64,
+    started: bool
+}
+
+record EmitStep {
+    w: JcsWriter,
+    st: Digits
+}
+
+fn kind_null() -> (result: u64) { return 0; }
+fn kind_bool() -> (result: u64) { return 1; }
+fn kind_int() -> (result: u64) { return 2; }
+fn kind_uint() -> (result: u64) { return 3; }
+fn kind_str() -> (result: u64) { return 4; }
+fn kind_raw() -> (result: u64) { return 5; }
+
+fn open() -> (result: JcsWriter) {
+    return JcsWriter {
+        buf: [0; 4096],
+        len: 0,
+        depth: 0,
+        is_obj_mask: 0,
+        first: true,
+        expect_val: true,
+        ok: true
+    };
+}
+
+fn poison(w: JcsWriter) -> (result: JcsWriter) {
+    return JcsWriter { ..w, ok: false };
+}
+
+fn is_top_object(depth: u64, is_obj_mask: u64) -> (result: bool) {
+    if depth == 0 {
+        return false;
+    }
+    let shift: u64 = depth -% 1;
+    return ((is_obj_mask >> shift) & 1) == 1;
+}
+
+fn set_obj_bit(mask: u64, bit_index: u64) -> (result: u64) {
+    let one: u64 = 1;
+    return mask | (one << bit_index);
+}
+
+fn clear_obj_bit(mask: u64, bit_index: u64) -> (result: u64) {
+    let one: u64 = 1;
+    let all_ones: u64 = 18446744073709551615;
+    return mask & ((one << bit_index) ^ all_ones);
+}
+
+fn next_expect_val(depth: u64, is_obj_mask: u64) -> (result: bool) {
+    return depth > 0 && !is_top_object(depth, is_obj_mask);
+}
+
+// Raw byte append. Fails closed on capacity overflow instead of truncating.
+fn put(w: JcsWriter, value: byte) -> (result: JcsWriter) {
+    if w.ok && w.len < 4096 {
+        return JcsWriter { ..w, buf: replace(w.buf, w.len, value), len: w.len +% 1 };
+    }
+    return poison(w);
+}
+
+fn utf8_check_step(st: Utf8CheckState, live: bool, b: byte) -> (result: Utf8CheckState) {
+    if !live || !st.valid {
+        return st;
+    }
+    if st.need == 0 {
+        if (b as u64) < 128 {
+            return st;
+        }
+        let need: u64 = utf8p.utf8_lead_need(b) as u64;
+        if need == 0 {
+            return Utf8CheckState { ..st, valid: false };
+        }
+        return Utf8CheckState {
+            need: need,
+            lead: b,
+            expect_first: true,
+            valid: true
+        };
+    }
+    if st.expect_first {
+        if utf8p.utf8_first_continuation_valid(st.lead, b) {
+            return Utf8CheckState {
+                need: st.need -% 1,
+                lead: st.lead,
+                expect_first: false,
+                valid: true
+            };
+        }
+        return Utf8CheckState { ..st, valid: false };
+    }
+    if utf8p.is_utf8_continuation(b) {
+        return Utf8CheckState {
+            need: st.need -% 1,
+            lead: st.lead,
+            expect_first: false,
+            valid: true
+        };
+    }
+    return Utf8CheckState { ..st, valid: false };
+}
+
+// Validate UTF-8 over `text[0..text_length)` in a single pass using RFC 3629 rules.
+fn is_valid_utf8<N: Nat>(text: [byte; N], text_length: u64) -> (result: bool) {
+    if text_length > text.len {
+        return false;
+    }
+    let seed: Utf8CheckState = Utf8CheckState {
+        need: 0,
+        lead: 0,
+        expect_first: false,
+        valid: true
+    };
+    iterate i over text carrying st: Utf8CheckState = seed {
+        next st = utf8_check_step(st, i < text_length, text[i]);
+    }
+    return st.valid && st.need == 0;
+}
+
+// Emit `,` before a non-first element inside a container.
+fn comma_if_needed(w: JcsWriter) -> (result: JcsWriter) {
+    if w.depth > 0 && !w.first {
+        return put(w, 44);
+    }
+    return w;
+}
+
+fn begin_value(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok || !w.expect_val {
+        return poison(w);
+    }
+    return comma_if_needed(w);
+}
+
+fn finish_scalar_value(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok { return w; }
+    return JcsWriter {
+        ..w,
+        first: false,
+        expect_val: next_expect_val(w.depth, w.is_obj_mask)
+    };
+}
+
+fn begin_object(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok || !w.expect_val || w.depth >= 64 {
+        return poison(w);
+    }
+    let pre: JcsWriter = comma_if_needed(w);
+    let opened: JcsWriter = put(pre, 123);
+    let new_mask: u64 = set_obj_bit(opened.is_obj_mask, opened.depth);
+    return JcsWriter {
+        ..opened,
+        depth: opened.depth +% 1,
+        is_obj_mask: new_mask,
+        first: true,
+        expect_val: false
+    };
+}
+
+fn end_object(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok || w.depth == 0 || !is_top_object(w.depth, w.is_obj_mask) || w.expect_val {
+        return poison(w);
+    }
+    let closed: JcsWriter = put(w, 125);
+    let new_depth: u64 = closed.depth -% 1;
+    let new_mask: u64 = clear_obj_bit(closed.is_obj_mask, new_depth);
+    return JcsWriter {
+        ..closed,
+        depth: new_depth,
+        is_obj_mask: new_mask,
+        first: false,
+        expect_val: next_expect_val(new_depth, new_mask)
+    };
+}
+
+fn begin_array(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok || !w.expect_val || w.depth >= 64 {
+        return poison(w);
+    }
+    let pre: JcsWriter = comma_if_needed(w);
+    let opened: JcsWriter = put(pre, 91);
+    let new_mask: u64 = clear_obj_bit(opened.is_obj_mask, opened.depth);
+    return JcsWriter {
+        ..opened,
+        depth: opened.depth +% 1,
+        is_obj_mask: new_mask,
+        first: true,
+        expect_val: true
+    };
+}
+
+fn end_array(w: JcsWriter) -> (result: JcsWriter) {
+    if !w.ok || w.depth == 0 || is_top_object(w.depth, w.is_obj_mask) {
+        return poison(w);
+    }
+    let closed: JcsWriter = put(w, 93);
+    let new_depth: u64 = closed.depth -% 1;
+    return JcsWriter {
+        ..closed,
+        depth: new_depth,
+        first: false,
+        expect_val: next_expect_val(new_depth, closed.is_obj_mask)
+    };
+}
+
+fn hexchar(nibble: u64) -> (result: byte) {
+    let zero_glyph: u64 = 48;
+    let alpha_base: u64 = 87;
+    return select(nibble < 10, (nibble +% zero_glyph) as byte, (nibble +% alpha_base) as byte);
+}
+
+// Exact RFC 8785 §3.2.2.2 string byte escaping.
+fn put_jcs_string_byte(w: JcsWriter, value: byte) -> (result: JcsWriter) {
+    let v: u64 = value as u64;
+    if v == 8 {
+        return put(put(w, 92), 98);
+    }
+    if v == 9 {
+        return put(put(w, 92), 116);
+    }
+    if v == 10 {
+        return put(put(w, 92), 110);
+    }
+    if v == 12 {
+        return put(put(w, 92), 102);
+    }
+    if v == 13 {
+        return put(put(w, 92), 114);
+    }
+    if v == 34 {
+        return put(put(w, 92), 34);
+    }
+    if v == 92 {
+        return put(put(w, 92), 92);
+    }
+    if v < 32 {
+        let hi: byte = hexchar(v / 16);
+        let lo: byte = hexchar(v % 16);
+        let esc: JcsWriter = put(put(put(put(w, 92), 117), 48), 48);
+        return put(put(esc, hi), lo);
+    }
+    return put(w, value);
+}
+
+fn put_jcs_string_byte_live(w: JcsWriter, live: bool, value: byte) -> (result: JcsWriter) {
+    if live && w.ok {
+        return put_jcs_string_byte(w, value);
+    }
+    return w;
+}
+
+// Validate UTF-8 and emit a canonical RFC 8785 quoted string.
+fn put_quoted<N: Nat>(w: JcsWriter, text: [byte; N], text_length: u64) -> (result: JcsWriter) {
+    if !w.ok {
+        return w;
+    }
+    if !is_valid_utf8(text, text_length) {
+        return poison(w);
+    }
+    let opened: JcsWriter = put(w, 34);
+    iterate i over text carrying acc: JcsWriter = opened {
+        next acc = put_jcs_string_byte_live(acc, i < text_length, text[i]);
+    }
+    return put(acc, 34);
+}
+
+// Object key: separator (if not first), canonical quoted key, colon.
+fn key<N: Nat>(w: JcsWriter, name: [byte; N], name_length: u64) -> (result: JcsWriter) {
+    if !w.ok || w.depth == 0 || !is_top_object(w.depth, w.is_obj_mask) || w.expect_val {
+        return poison(w);
+    }
+    let pre: JcsWriter = comma_if_needed(w);
+    let quoted: JcsWriter = put_quoted(pre, name, name_length);
+    let colon: JcsWriter = put(quoted, 58);
+    return JcsWriter { ..colon, first: true, expect_val: true };
+}
+
+fn null_value(w: JcsWriter) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    let n: JcsWriter = put(pre, 110);
+    let u: JcsWriter = put(n, 117);
+    let l1: JcsWriter = put(u, 108);
+    let l2: JcsWriter = put(l1, 108);
+    return finish_scalar_value(l2);
+}
+
+fn bool_value(w: JcsWriter, value: bool) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    if value {
+        let t: JcsWriter = put(pre, 116);
+        let r: JcsWriter = put(t, 114);
+        let u: JcsWriter = put(r, 117);
+        let e: JcsWriter = put(u, 101);
+        return finish_scalar_value(e);
+    }
+    let f: JcsWriter = put(pre, 102);
+    let a: JcsWriter = put(f, 97);
+    let l: JcsWriter = put(a, 108);
+    let s: JcsWriter = put(l, 115);
+    let e: JcsWriter = put(s, 101);
+    return finish_scalar_value(e);
+}
+
+fn str_value<N: Nat>(w: JcsWriter, text: [byte; N], text_length: u64) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    let quoted: JcsWriter = put_quoted(pre, text, text_length);
+    return finish_scalar_value(quoted);
+}
+
+fn put_raw_live(w: JcsWriter, live: bool, value: byte) -> (result: JcsWriter) {
+    if live && w.ok {
+        return put(w, value);
+    }
+    return w;
+}
+
+// Splice a pre-canonicalized non-empty valid UTF-8 JSON value (e.g. a nested
+// sorted object or array) into the current value slot.
+fn raw_value<N: Nat>(w: JcsWriter, raw: [byte; N], raw_length: u64) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    if !pre.ok || raw_length == 0 || !is_valid_utf8(raw, raw_length) {
+        return poison(pre);
+    }
+    iterate i over raw carrying acc: JcsWriter = pre {
+        next acc = put_raw_live(acc, i < raw_length, raw[i]);
+    }
+    return finish_scalar_value(acc);
+}
+
+fn digit_step(w: JcsWriter, st: Digits) -> (result: JcsWriter) {
+    let digit: u64 = st.rest / st.div;
+    let significant: bool = st.started || digit != 0 || st.div == 1;
+    if significant {
+        let zero_glyph: u64 = 48;
+        return put(w, (digit +% zero_glyph) as byte);
+    }
+    return w;
+}
+
+fn digit_state(st: Digits) -> (result: Digits) {
+    return Digits {
+        rest: st.rest % st.div,
+        div: st.div / 10,
+        started: st.started || (st.rest / st.div) != 0 || st.div == 1
+    };
+}
+
+fn emit_digit_step(acc: EmitStep) -> (result: EmitStep) {
+    if !acc.w.ok {
+        return acc;
+    }
+    return EmitStep {
+        w: digit_step(acc.w, acc.st),
+        st: digit_state(acc.st)
+    };
+}
+
+fn put_u64(w: JcsWriter, value: u64) -> (result: JcsWriter) {
+    let seed: EmitStep = EmitStep {
+        w: w,
+        st: Digits { rest: value, div: 10000000000000000000, started: false }
+    };
+    iterate d up_to 20 carrying acc: EmitStep = seed {
+        next acc = emit_digit_step(acc);
+    }
+    return acc.w;
+}
+
+// Canonical minimal decimal unsigned integer.
+fn uint_value(w: JcsWriter, value: u64) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    let digits: JcsWriter = put_u64(pre, value);
+    return finish_scalar_value(digits);
+}
+
+// Canonical minimal decimal signed integer (handles i64::MIN without overflow).
+fn int_value(w: JcsWriter, value: i64) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    if value < 0 {
+        let signed: JcsWriter = put(pre, 45);
+        let zero: u64 = 0;
+        let mag: u64 = zero -% (value as u64);
+        let digits: JcsWriter = put_u64(signed, mag);
+        return finish_scalar_value(digits);
+    }
+    let digits: JcsWriter = put_u64(pre, value as u64);
+    return finish_scalar_value(digits);
+}
+
+// Signed-magnitude integer emission enforcing RFC 8785 `-0` -> `0`.
+fn signed_int_value(w: JcsWriter, negative: bool, magnitude: u64) -> (result: JcsWriter) {
+    let pre: JcsWriter = begin_value(w);
+    if negative && magnitude > 0 {
+        let signed: JcsWriter = put(pre, 45);
+        let digits: JcsWriter = put_u64(signed, magnitude);
+        return finish_scalar_value(digits);
+    }
+    let digits: JcsWriter = put_u64(pre, magnitude);
+    return finish_scalar_value(digits);
+}
+
+fn finish(w: JcsWriter) -> (result: JcsEmitted) {
+    let closed: bool = w.depth == 0 && !w.expect_val;
+    return JcsEmitted {
+        len: w.len,
+        closed: closed,
+        ok: w.ok && closed
+    };
+}
+
+// --- RFC 8785 §3.2.3 UTF-16 code-unit key comparator ---
+
+// Convert a valid Unicode scalar to its 1 or 2 UTF-16 code units.
+// BMP scalars yield `(scalar, 0)`; supplementary scalars U+10000..U+10FFFF
+// yield `(high_surrogate, low_surrogate)`.
+fn scalar_to_utf16(scalar: u32) -> (result: Utf16Unit) {
+    let cp: u64 = scalar as u64;
+    if cp < 65536 {
+        return Utf16Unit { hi: cp, lo: 0 };
+    }
+    let offset: u64 = cp -% 65536;
+    let hi: u64 = 55296 +% (offset >> 10);
+    let lo: u64 = 56320 +% (offset & 1023);
+    return Utf16Unit { hi: hi, lo: lo };
+}
+
+// Decode one UTF-8 scalar directly from an exact `[byte; N]` buffer at `at`.
+fn step_scalar_exact<N: Nat>(buf: [byte; N], limit: u64, at: u64) -> (result: utf8s.ScalarStep) {
+    let window: u64 = select(limit <= buf.len, limit, buf.len);
+    if at >= window {
+        return utf8s.ScalarStep { scalar: 0, next: at, valid: false };
+    }
+    let b0: u64 = buf[at] as u64;
+    if b0 < 128 {
+        return utf8s.ScalarStep { scalar: b0 as u32, next: at +% 1, valid: true };
+    }
+    let need: u64 = utf8p.utf8_lead_need(buf[at]) as u64;
+    if need == 1 && at +% 1 < window {
+        let b1: u64 = buf[at +% 1] as u64;
+        let cp: u64 = (b0 -% 192) *% 64 +% (b1 % 64);
+        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 2, valid: true };
+    }
+    if need == 2 && at +% 2 < window {
+        let b1: u64 = buf[at +% 1] as u64;
+        let b2: u64 = buf[at +% 2] as u64;
+        let cp: u64 = (b0 -% 224) *% 4096 +% (b1 % 64) *% 64 +% (b2 % 64);
+        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 3, valid: true };
+    }
+    if need == 3 && at +% 3 < window {
+        let c1: u64 = buf[at +% 1] as u64;
+        let c2: u64 = buf[at +% 2] as u64;
+        let c3: u64 = buf[at +% 3] as u64;
+        let cp: u64 = (b0 -% 240) *% 262144 +% (c1 % 64) *% 4096 +% (c2 % 64) *% 64 +% (c3 % 64);
+        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 4, valid: true };
+    }
+    return utf8s.ScalarStep { scalar: 0, next: at +% 1, valid: false };
+}
+
+fn compare_utf16_step<N: Nat>(
+    st: CompareFold,
+    a: [byte; N],
+    a_len: u64,
+    b: [byte; N],
+    b_len: u64
+) -> (result: CompareFold) {
+    if st.decided {
+        return st;
+    }
+    let a_done: bool = st.pos_a >= a_len;
+    let b_done: bool = st.pos_b >= b_len;
+    if a_done && b_done {
+        return CompareFold { ..st, order: 0, decided: true };
+    }
+    if a_done {
+        return CompareFold { ..st, order: -1, decided: true };
+    }
+    if b_done {
+        return CompareFold { ..st, order: 1, decided: true };
+    }
+    let sa: utf8s.ScalarStep = step_scalar_exact(a, a_len, st.pos_a);
+    let sb: utf8s.ScalarStep = step_scalar_exact(b, b_len, st.pos_b);
+    let ua: Utf16Unit = scalar_to_utf16(sa.scalar);
+    let ub: Utf16Unit = scalar_to_utf16(sb.scalar);
+    if ua.hi < ub.hi || (ua.hi == ub.hi && ua.lo < ub.lo) {
+        return CompareFold { ..st, order: -1, decided: true };
+    }
+    if ua.hi > ub.hi || (ua.hi == ub.hi && ua.lo > ub.lo) {
+        return CompareFold { ..st, order: 1, decided: true };
+    }
+    return CompareFold {
+        pos_a: sa.next,
+        pos_b: sb.next,
+        order: 0,
+        decided: false
+    };
+}
+
+// Compare two UTF-8 keys by RFC 8785 §3.2.3 UTF-16 code units.
+// Valid UTF-8 contains no surrogates, so a BMP scalar and a supplementary
+// scalar always differ at their first UTF-16 code unit, and two supplementary
+// scalars compare lexicographically by `(hi, lo)`.
+fn compare_utf16_keys<N: Nat>(
+    a: [byte; N],
+    a_len: u64,
+    b: [byte; N],
+    b_len: u64
+) -> (result: KeyCompareOut) {
+    if !is_valid_utf8(a, a_len) || !is_valid_utf8(b, b_len) {
+        return KeyCompareOut { order: 0, valid: false };
+    }
+    let seed: CompareFold = CompareFold {
+        pos_a: 0,
+        pos_b: 0,
+        order: 0,
+        decided: false
+    };
+    iterate step over a carrying st: CompareFold = seed {
+        next st = compare_utf16_step(st, a, a_len, b, b_len);
+    }
+    if st.decided {
+        return KeyCompareOut { order: st.order, valid: true };
+    }
+    let a_done: bool = st.pos_a >= a_len;
+    let b_done: bool = st.pos_b >= b_len;
+    if a_done && b_done {
+        return KeyCompareOut { order: 0, valid: true };
+    }
+    if a_done {
+        return KeyCompareOut { order: -1, valid: true };
+    }
+    return KeyCompareOut { order: 1, valid: true };
+}
+
+// --- JcsField constructors and sorted object emission ---
+
+fn empty_field() -> (result: JcsField) {
+    return JcsField {
+        key: [0; 64],
+        key_len: 0,
+        kind: 0,
+        bool_val: false,
+        int_val: 0,
+        uint_val: 0,
+        val_bytes: [0; 128],
+        val_len: 0
+    };
+}
+
+fn field_null(k: [byte; 64], k_len: u64) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 0 };
+}
+
+fn field_bool(k: [byte; 64], k_len: u64, value: bool) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 1, bool_val: value };
+}
+
+fn field_int(k: [byte; 64], k_len: u64, value: i64) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 2, int_val: value };
+}
+
+fn field_uint(k: [byte; 64], k_len: u64, value: u64) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 3, uint_val: value };
+}
+
+fn field_str(k: [byte; 64], k_len: u64, value: [byte; 128], value_len: u64) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 4, val_bytes: value, val_len: value_len };
+}
+
+fn field_raw(k: [byte; 64], k_len: u64, raw: [byte; 128], raw_len: u64) -> (result: JcsField) {
+    return JcsField { ..empty_field(), key: k, key_len: k_len, kind: 5, val_bytes: raw, val_len: raw_len };
+}
+
+fn copy_byte128_step(out: [byte; 128], i: u64, w: JcsWriter) -> (result: [byte; 128]) {
+    if i < w.len && i < 4096 {
+        return replace(out, i, w.buf[i]);
+    }
+    return out;
+}
+
+// Copy the first 128 bytes of a JcsWriter buffer for embedding via `field_raw`.
+fn writer_prefix128(w: JcsWriter) -> (result: [byte; 128]) {
+    let z: [byte; 128] = [0; 128];
+    iterate i over z carrying out: [byte; 128] = z {
+        next out = copy_byte128_step(out, i, w);
+    }
+    return out;
+}
+
+fn field_key_valid_step(keys_ok: bool, live: bool, f: JcsField) -> (result: bool) {
+    if !live || !keys_ok {
+        return keys_ok;
+    }
+    return is_valid_utf8(f.key, f.key_len);
+}
+
+fn min_field_pos_step<K: Nat>(
+    best: u64,
+    cand: u64,
+    start: u64,
+    count: u64,
+    fields: [JcsField; K],
+    order: [u64; 32]
+) -> (result: u64) {
+    if cand > start && cand < count {
+        let fa: JcsField = fields[order[cand]];
+        let fb: JcsField = fields[order[best]];
+        let cmp: KeyCompareOut = compare_utf16_keys(fa.key, fa.key_len, fb.key, fb.key_len);
+        if cmp.order < 0 {
+            return cand;
+        }
+    }
+    return best;
+}
+
+fn find_min_field_pos<K: Nat>(
+    fields: [JcsField; K],
+    order: [u64; 32],
+    start: u64,
+    count: u64
+) -> (result: u64) {
+    let seed: u64 = select(start < count, start, 0);
+    iterate cand over order carrying best: u64 = seed {
+        next best = min_field_pos_step(best, cand, start, count, fields, order);
+    }
+    return best;
+}
+
+fn sort_order_step<K: Nat>(
+    sorted: [u64; 32],
+    at: u64,
+    count: u64,
+    fields: [JcsField; K]
+) -> (result: [u64; 32]) {
+    if at < count {
+        let best: u64 = find_min_field_pos(fields, sorted, at, count);
+        if best != at {
+            let va: u64 = sorted[at];
+            let vb: u64 = sorted[best];
+            return replace(replace(sorted, at, vb), best, va);
+        }
+    }
+    return sorted;
+}
+
+fn check_unique_step<K: Nat>(
+    unique: bool,
+    i: u64,
+    count: u64,
+    sorted: [u64; 32],
+    fields: [JcsField; K]
+) -> (result: bool) {
+    if !unique || i +% 1 >= count {
+        return unique;
+    }
+    let fa: JcsField = fields[sorted[i]];
+    let fb: JcsField = fields[sorted[i +% 1]];
+    let cmp: KeyCompareOut = compare_utf16_keys(fa.key, fa.key_len, fb.key, fb.key_len);
+    return cmp.valid && cmp.order < 0;
+}
+
+fn emit_field_value(w: JcsWriter, f: JcsField) -> (result: JcsWriter) {
+    if f.kind == 0 {
+        return null_value(w);
+    }
+    if f.kind == 1 {
+        return bool_value(w, f.bool_val);
+    }
+    if f.kind == 2 {
+        return int_value(w, f.int_val);
+    }
+    if f.kind == 3 {
+        return uint_value(w, f.uint_val);
+    }
+    if f.kind == 4 {
+        return str_value(w, f.val_bytes, f.val_len);
+    }
+    if f.kind == 5 {
+        return raw_value(w, f.val_bytes, f.val_len);
+    }
+    return poison(w);
+}
+
+fn emit_sorted_field_step<K: Nat>(
+    acc: JcsWriter,
+    i: u64,
+    count: u64,
+    sorted: [u64; 32],
+    fields: [JcsField; K]
+) -> (result: JcsWriter) {
+    if i < count && acc.ok {
+        let f: JcsField = fields[sorted[i]];
+        let keyed: JcsWriter = key(acc, f.key, f.key_len);
+        return emit_field_value(keyed, f);
+    }
+    return acc;
+}
+
+fn init_order_step(perm: [u64; 32], i: u64, count: u64) -> (result: [u64; 32]) {
+    if i < count {
+        return replace(perm, i, i);
+    }
+    return perm;
+}
+
+// Emit an object from up to 32 unsorted `JcsField` entries, sorting keys by
+// RFC 8785 §3.2.3 UTF-16 code units. Invalid UTF-8 keys, out-of-range counts,
+// and duplicate keys fail closed (`ok = false`).
+fn emit_sorted_object<K: Nat>(
+    w: JcsWriter,
+    fields: [JcsField; K],
+    count: u64
+) -> (result: JcsWriter) {
+    if !w.ok || count > fields.len || count > 32 {
+        return poison(w);
+    }
+    iterate i over fields carrying keys_ok: bool = true {
+        next keys_ok = field_key_valid_step(keys_ok, i < count, fields[i]);
+    }
+    if !keys_ok {
+        return poison(w);
+    }
+    let init_order: [u64; 32] = [0; 32];
+    iterate i over init_order carrying perm: [u64; 32] = init_order {
+        next perm = init_order_step(perm, i, count);
+    }
+    iterate at over perm carrying sorted: [u64; 32] = perm {
+        next sorted = sort_order_step(sorted, at, count, fields);
+    }
+    iterate i over sorted carrying unique: bool = true {
+        next unique = check_unique_step(unique, i, count, sorted, fields);
+    }
+    if !unique {
+        return poison(w);
+    }
+    let opened: JcsWriter = begin_object(w);
+    iterate i over sorted carrying acc: JcsWriter = opened {
+        next acc = emit_sorted_field_step(acc, i, count, sorted, fields);
+    }
+    return end_object(acc);
+}
+
+// --- Executable entry points for backend differential corpora ---
+
+record JcsProbeOut {
+    prefix: [byte; 256],
+    len: u64,
+    closed: bool,
+    ok: bool
+}
+
+fn copy_byte256_step(out: [byte; 256], i: u64, w: JcsWriter) -> (result: [byte; 256]) {
+    if i < w.len && i < 4096 {
+        return replace(out, i, w.buf[i]);
+    }
+    return out;
+}
+
+fn to_probe(w: JcsWriter) -> (result: JcsProbeOut) {
+    let fin: JcsEmitted = finish(w);
+    let z: [byte; 256] = [0; 256];
+    iterate i over z carrying out: [byte; 256] = z {
+        next out = copy_byte256_step(out, i, w);
+    }
+    return JcsProbeOut {
+        prefix: out,
+        len: fin.len,
+        closed: fin.closed,
+        ok: fin.ok
+    };
+}
+
+fn candidate_compare_utf16(a: [byte; 64], a_len: u64, b: [byte; 64], b_len: u64) -> (result: KeyCompareOut) {
+    return compare_utf16_keys(a, a_len, b, b_len);
+}
+
+fn candidate_escape_string(text: [byte; 64], text_len: u64) -> (result: JcsProbeOut) {
+    return to_probe(str_value(open(), text, text_len));
+}
+
+fn candidate_emit_sorted(fields: [JcsField; 8], count: u64) -> (result: JcsProbeOut) {
+    return to_probe(emit_sorted_object(open(), fields, count));
+}
+
+fn candidate_ints(a: i64, b: i64, c: u64, neg_zero: bool) -> (result: JcsProbeOut) {
+    let w0: JcsWriter = begin_array(open());
+    let w1: JcsWriter = int_value(w0, a);
+    let w2: JcsWriter = int_value(w1, b);
+    let w3: JcsWriter = uint_value(w2, c);
+    let w4: JcsWriter = signed_int_value(w3, neg_zero, 0);
+    let w5: JcsWriter = end_array(w4);
+    return to_probe(w5);
+}
+
+fn candidate_nested_sorted(
+    inner_fields: [JcsField; 4],
+    inner_count: u64,
+    outer_fields: [JcsField; 4],
+    outer_count: u64,
+    nest_key: [byte; 64],
+    nest_key_len: u64
+) -> (result: JcsProbeOut) {
+    let inner_w: JcsWriter = emit_sorted_object(open(), inner_fields, inner_count);
+    let inner_fin: JcsEmitted = finish(inner_w);
+    if !inner_fin.ok || inner_fin.len > 128 {
+        return to_probe(poison(open()));
+    }
+    let nested_field: JcsField = field_raw(nest_key, nest_key_len, writer_prefix128(inner_w), inner_fin.len);
+    let empty_f: JcsField = empty_field();
+    let combined0: [JcsField; 5] = [empty_f; 5];
+    let c1: [JcsField; 5] = replace(combined0, 0, outer_fields[0]);
+    let c2: [JcsField; 5] = replace(c1, 1, outer_fields[1]);
+    let c3: [JcsField; 5] = replace(c2, 2, outer_fields[2]);
+    let c4: [JcsField; 5] = replace(c3, 3, outer_fields[3]);
+    let safe_count: u64 = select(outer_count <= 4, outer_count, 4);
+    let c5: [JcsField; 5] = replace(c4, safe_count, nested_field);
+    return to_probe(emit_sorted_object(open(), c5, safe_count +% 1));
+}
+
+record RepeatStep {
+    w: JcsWriter,
+    idx: u64
+}
+
+fn repeat_chunk_step(acc: RepeatStep, chunk: [byte; 64], repeats: u64) -> (result: RepeatStep) {
+    if acc.idx < repeats && acc.w.ok {
+        return RepeatStep {
+            w: str_value(acc.w, chunk, 64),
+            idx: acc.idx +% 1
+        };
+    }
+    return RepeatStep { w: acc.w, idx: acc.idx +% 1 };
+}
+
+fn candidate_large_capacity(chunk: [byte; 64], repeats: u64) -> (result: JcsEmitted) {
+    let w0: JcsWriter = begin_array(open());
+    iterate i up_to 100 carrying acc: RepeatStep = RepeatStep { w: w0, idx: 0 } {
+        next acc = repeat_chunk_step(acc, chunk, repeats);
+    }
+    return finish(end_array(acc.w));
+}
+
+fn candidate_container_errors(mode: u64) -> (result: JcsEmitted) {
+    if mode == 0 {
+        return finish(end_object(open()));
+    }
+    if mode == 1 {
+        return finish(end_array(begin_object(open())));
+    }
+    if mode == 2 {
+        let k: [byte; 4] = [97, 0, 0, 0];
+        return finish(end_object(key(begin_object(open()), k, 1)));
+    }
+    if mode == 3 {
+        let k: [byte; 4] = [97, 0, 0, 0];
+        return finish(end_array(key(begin_array(open()), k, 1)));
+    }
+    return finish(int_value(int_value(open(), 1), 2));
+}
