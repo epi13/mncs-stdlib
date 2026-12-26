@@ -1,0 +1,13 @@
+mncs 0.13;
+module examples.view_literal;
+
+fn literal_length() -> (result: u64) {
+    let data: [byte; up_to 8] = [65];
+    return data.len;
+}
+
+fn slice_length() -> (result: u64) {
+    let data: [byte; 1] = [65];
+    let view: [byte; up_to 1] = data[0..1];
+    return view.len;
+}

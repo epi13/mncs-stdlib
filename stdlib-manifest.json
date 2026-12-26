@@ -1,8 +1,8 @@
 {
-  "bundle_identity": "mncs:stdlib-bundle:41cf7c4ed897102588be983195ec2cefb036a1eeb4d741d8e39301e553febdf7",
+  "bundle_identity": "mncs:stdlib-bundle:1f2ab83458496266c86893370d1cb6fafb101fdcfeb0a4996089889ac52b2497",
   "bundle_path": "dist/stdlib-bundle.json",
   "library_path": "library",
-  "module_count": 71,
+  "module_count": 72,
   "modules": [
     {
       "content_sha256": "ed11a325208e0450ad196998c297f33ac2cae3f810ea29089f9cdd07ac6d0f62",
@@ -311,10 +311,19 @@
       "profile": "0.6"
     },
     {
-      "content_sha256": "0ad68e2a6e9d06a0bd882a96d54063f86c4a673eb8bcb61191c93e6050342cc7",
+      "content_sha256": "d885b45b0abe0d4737c1fdce8c016d80edd8cbe30220b3f11db7ee3f66edc49a",
       "imports": [],
       "name": "mncs.std.byte_cursor.v1",
       "path": "std/byte_cursor.mncs",
+      "profile": "0.13"
+    },
+    {
+      "content_sha256": "2e0db061e4983b7de2a9c2f0156f861ec196536de3fec2502429a89f8568bb8c",
+      "imports": [
+        "mncs.core.bytes.v1"
+      ],
+      "name": "mncs.std.byte_search.v1",
+      "path": "std/byte_search.mncs",
       "profile": "0.13"
     },
     {
@@ -348,7 +357,7 @@
       "profile": "0.10"
     },
     {
-      "content_sha256": "60188803977f811fac0ac1d667570c31f7d4773ae7ee3cb6cf4c88dd74877645",
+      "content_sha256": "204f7d7f577f0d523f59f7e5246d5533f31a13c3e052ee179243879ca8859653",
       "imports": [
         "mncs.core.bytes.v1"
       ],
@@ -523,7 +532,7 @@
       "profile": "0.13"
     },
     {
-      "content_sha256": "9f53506cc9fb1539da294eb8a0d0b62b024f13ab62b164b580aa3e3d9c14b64c",
+      "content_sha256": "106cfd8557ae33951efdf67b4a14d73cdceb31df5c5977e5fccafebdfd2c1451",
       "imports": [
         "mncs.core.bytes.v1"
       ],
@@ -578,5 +587,5 @@
     "min": "0.5"
   },
   "schema_version": "mncs.stdlib-manifest/1",
-  "source_commit": "053c71f"
+  "source_commit": "f0ddbb4"
 }

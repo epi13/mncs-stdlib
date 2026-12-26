@@ -1,0 +1,65 @@
+mncs 0.13;
+
+// Shift-And literal search over bounded byte pages, including overlaps.
+// Compile a nonempty 1..64 byte pattern once. Reuse it across pages or
+// start independent streams with begin(). Folded mode pairs ASCII letters
+// only. It does not decode Unicode or change byte offsets.
+module mncs.std.byte_search.v1;
+
+use mncs.core.bytes.v1 as bytes;
+
+record BytePattern { masks: [u64; 256], width: u64 }
+
+// Bit i in masks[b] accepts b at pattern position i.
+fn prepare(needle: [byte; up_to 64], fold_ascii: bool) -> (result: BytePattern) {
+    let one: u64 = 1;
+    if !fold_ascii {
+        iterate i over needle carrying exact: [u64; 256] = [0; 256] {
+            let index: u64 = needle[i] as u64;
+            next exact = replace(exact, index, exact[index] | (one << i));
+        }
+        return BytePattern { masks: exact, width: needle.len };
+    }
+    iterate i over needle carrying masks: [u64; 256] = [0; 256] {
+        let b: byte = needle[i];
+        let lo: u64 = bytes.to_ascii_lower(b) as u64;
+        let hi: u64 = bytes.to_ascii_upper(b) as u64;
+        let bit: u64 = one << i;
+        let lower: [u64; 256] = replace(masks, lo, masks[lo] | bit);
+        next masks = replace(lower, hi, lower[hi] | bit);
+    }
+    return BytePattern { masks: masks, width: needle.len };
+}
+
+// Only read first when valid and count > 0. scanned is the absolute
+// position of the next byte. Keep the same pattern for the whole stream.
+record SearchState { active: u64, scanned: u64, count: u64, first: u64, valid: bool }
+
+fn begin() -> (result: SearchState) {
+    return SearchState { active: 0, scanned: 0, count: 0, first: 0, valid: true };
+}
+
+// One table lookup per input byte. Active bit i means the last i+1
+// bytes match the prefix of that length. Keeping every bit after a hit
+// preserves shorter prefixes, even across page boundaries.
+fn feed<N: Nat>(pattern: BytePattern, state: SearchState, page: [byte; up_to N]) -> (result: SearchState) {
+    if !state.valid || pattern.width == 0 || pattern.width > 64 || state.count > state.scanned
+        || page.len > 18446744073709551615 - state.scanned {
+        return SearchState { ..state, valid: false };
+    }
+    let one: u64 = 1;
+    let terminal: u64 = one << (pattern.width - 1);
+    iterate i over page carrying acc: SearchState = state {
+        let bits: u64 = ((acc.active << 1) | one) & pattern.masks[page[i] as u64];
+        let end: u64 = acc.scanned + 1;
+        let hit: bool = (bits & terminal) != 0 && end >= pattern.width;
+        next acc = SearchState {
+            active: bits,
+            scanned: end,
+            count: acc.count + select(hit, 1, 0),
+            first: select(hit && acc.count == 0, end -% pattern.width, acc.first),
+            valid: true
+        };
+    }
+    return acc;
+}

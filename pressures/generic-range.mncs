@@ -1,0 +1,14 @@
+mncs 0.13;
+module examples.generic_range;
+
+fn count<N: Nat>(data: [byte; up_to N], start: u64) -> (result: u64) {
+    if start > data.len { return 0; }
+    iterate i over data[start..data.len] carrying n: u64 = 0 {
+        next n = n + 1;
+    }
+    return n;
+}
+
+fn probe(data: [byte; up_to 64]) -> (result: u64) {
+    return count<64>(data, 1);
+}

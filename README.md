@@ -40,20 +40,60 @@ MNCS programs
 
 ## Finding reusable code during conversion
 
-Search function names before porting a helper. Results include the source
-location, module profile and declaration. Exact names come first. Use
-`--offset 25` for the next page. The search checks each selected file
-against the manifest and fails on drift.
+Search functions, records and enums before porting helpers. A batch
+reads and verifies each selected file once. Results include the module,
+declared profile, source location and declaration header.
 
 ```bash
-python3 tools/stdlib_info.py symbols parse_u64
-python3 tools/stdlib_info.py --json symbols put --module mncs.std.byte_writer.v1
+python3 tools/stdlib_info.py --json symbols parse_u64 append_span feed
+python3 tools/stdlib_info.py symbols "json put" --match words --namespace std
+python3 tools/stdlib_info.py symbols pasre_u64 --match fuzzy
+python3 tools/stdlib_info.py symbols Byte --kind record --match prefix
+python3 tools/stdlib_info.py symbols "" --signature "result: ByteWriter" --max-profile 0.14
 ```
+
+* The default is case-insensitive function name search with exact names
+  first. Use `--match exact` or `--match prefix` for stricter matching.
+  `words` requires every fragment in the name or module and prefers name
+  matches. `fuzzy` allows one insertion, deletion, substitution or adjacent
+  swap in the whole name.
+* Choose `--kind fn|record|enum|all`. Use `--module mncs.std.byte_writer.v1`
+  to restrict the query to one module. The profile filter checks transitive
+  imports in the manifest. Backend support is a separate question.
+* Supply up to 32 terms. Quote a multiword query. Single-query JSON stays
+  a page object. Batches return an ordered array of pages with their terms.
+  Each page defaults to 25 results. Use `--limit` and `--offset` to page.
+  A digest mismatch stops the batch before any results are printed.
 
 For byte-oriented applications, [the native consumer](examples/source/byte-utilities.mncs)
 shows how to read a field, parse a checked integer and emit normalized
 output. See the [input and output contracts](library/README.md#byte-oriented-applications)
 for empty fields, line endings, overflow and publication rules.
+For literal search across pages, see [choosing a byte search](library/README.md#choosing-a-byte-search).
+
+### Measuring search costs
+
+Run `python3 scripts/benchmark_search.py` for checked research-bytecode
+step counts and median timings of eight separate CLI lookups versus one
+batch. The script compares answers before reporting timings. Use
+`--library /path/to/another/library --repeats 0` to run the native
+workload against a different source tree with the same Language binary.
+CLI timings always refer to the current checkout.
+
+The [native benchmark](examples/source/search-cost.mncs) gave these
+results against the previous revision `f0ddbb4` with the same Language
+binary. Step counts describe these inputs on research bytecode. Wall
+time depends on the machine, and unresolved proof obligations remain
+`UNKNOWN`.
+
+| Workload | Previous steps | Updated steps |
+| --- | ---: | ---: |
+| Find the first four-byte literal at the start of 64 bytes | 7,115 | 1,626 |
+| Find it at the last possible position | 7,115 | 2,406 |
+| Miss in 64 identical bytes | 7,115 | 2,357 |
+| Read a field starting at byte 1,018 of 1,024 | 15,382 | 112 |
+| Parse the last six decimal digits of 1,024 bytes | 34,970 | 345 |
+| Parse all three digits of a short input | 193 | 189 |
 
 ## Layout
 
@@ -66,7 +106,7 @@ stdlib-manifest.json  generated compatibility manifest: bundle identity,
                     required source profiles, per-module digests
 examples/           stdlib-owned fixtures, consumer witnesses, and
                     execution corpora (library contracts in executable form)
-scripts/            deterministic corpus generators (pure Python, no toolchain)
+scripts/            deterministic corpus generators and search benchmark
 tools/              manifest/info tooling (stdlib_info.py, gen_manifest.py)
 tests/              integrity, freshness, compatibility, and toolchain tests
 docs/               architecture, compatibility, contributor, integration docs

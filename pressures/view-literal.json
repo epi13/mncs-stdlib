@@ -1,0 +1,52 @@
+{
+  "name": "view-literal",
+  "schema_version": "0.1",
+  "cases": [
+    {
+      "id": "literal_length",
+      "request": {
+        "schema_version": "0.1",
+        "target": {
+          "module": "examples.view_literal",
+          "function": "literal_length"
+        },
+        "arguments": [],
+        "step_budget": 200000
+      },
+      "expected": [
+        {
+          "integer": {
+            "value": 1,
+            "type": {
+              "bits": 64,
+              "signed": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "slice_length",
+      "request": {
+        "schema_version": "0.1",
+        "target": {
+          "module": "examples.view_literal",
+          "function": "slice_length"
+        },
+        "arguments": [],
+        "step_budget": 200000
+      },
+      "expected": [
+        {
+          "integer": {
+            "value": 1,
+            "type": {
+              "bits": 64,
+              "signed": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

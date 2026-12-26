@@ -39,8 +39,12 @@ fn extend<N: Nat>(state: DecimalState, data: [byte; up_to N], start: u64, end: u
     if start > end || end > data.len {
         return DecimalState { ..state, value: 0, invalid: true };
     }
-    iterate i over data carrying acc: DecimalState = state {
-        next acc = select(i >= start && i < end, push(acc, data[i]), acc);
+    // Profile 0.13 admits at most 1024 bytes. Slicing a generic view
+    // loses its static bound (MNE182), so slice a fixed iteration domain
+    // and read only the requested positions in the original input.
+    let domain: [byte; 1024] = [0; 1024];
+    iterate i over domain[0..end - start] carrying acc: DecimalState = state {
+        next acc = push(acc, data[start + i]);
     }
     return acc;
 }

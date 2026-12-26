@@ -1,0 +1,58 @@
+mncs 0.13;
+
+// Executable consumers for streaming search and bounded range costs.
+module examples.byte_search;
+use mncs.std.byte_search.v1 as search;
+use mncs.std.byte_cursor.v1 as cursor;
+use mncs.std.decimal.v1 as decimal;
+use mncs.std.text_scan.v1 as text;
+
+fn stream(needle: [byte; up_to 64], left: [byte; up_to 128], right: [byte; up_to 128], fold: bool, first: u64, count: u64) -> (result: bool) {
+    let pattern: BytePattern = search.prepare(needle, fold);
+    let prefix: SearchState = search.feed(pattern, search.begin(), left);
+    let final_state: SearchState = search.feed(pattern, prefix, right);
+    return final_state.valid && final_state.first == first && final_state.count == count
+        && final_state.scanned == left.len + right.len;
+}
+
+fn rejected(needle: [byte; up_to 64], scanned: u64, count: u64) -> (result: bool) {
+    let pattern: BytePattern = search.prepare(needle, false);
+    // Use explicit views until STDLIB-P-005 closes.
+    let raw: [byte; 8] = [65; 8];
+    let page: [byte; up_to 8] = raw[0..1];
+    let state: SearchState = SearchState { active: 0, scanned: scanned, first: 0, count: count, valid: true };
+    let bad: SearchState = search.feed(pattern, state, page);
+    let again: SearchState = search.feed(pattern, bad, page);
+    return !bad.valid && !again.valid && again.scanned == scanned && again.count == count;
+}
+
+// Search past 1024 bytes with a match spanning three nonempty pages.
+fn long_stream(needle: [byte; up_to 64]) -> (result: bool) {
+    let raw: [byte; 4] = [65, 66, 67, 68];
+    let pattern: BytePattern = search.prepare(needle, false);
+    let padding: [byte; 1024] = [0; 1024];
+    let block: [byte; 1024] = replace(padding, 1023, 65);
+    let page: [byte; up_to 1024] = block[0..1024];
+    let b: [byte; up_to 4] = raw[1..2];
+    let empty: [byte; up_to 4] = raw[2..2];
+    let cd: [byte; up_to 4] = raw[2..4];
+    let a: SearchState = search.feed(pattern, search.begin(), page);
+    let ab: SearchState = search.feed(pattern, search.feed(pattern, a, b), empty);
+    let done: SearchState = search.feed(pattern, ab, cd);
+    return done.valid && done.scanned == 1027 && done.first == 1023 && done.count == 1;
+}
+
+fn late_range() -> (result: bool) {
+    let padding: [byte; 1024] = [48; 1024];
+    let block: [byte; 1024] = replace(replace(padding, 1022, 55), 1023, 44);
+    let data: [byte; up_to 1024] = block[0..1024];
+    let part: ByteSpan = cursor.field(data, 1018, 44);
+    let number: DecimalState = decimal.extend(decimal.begin(), data, part.start, part.end);
+    return part.valid && part.terminated && part.next_offset == 1024 && decimal.accepted(number)
+        && number.digits == 5 && number.value == 7;
+}
+
+fn literal(data: [byte; up_to 64], live: u64, size: u64) -> (result: i64) {
+    let word: [byte; 4] = [97, 98, 99, 100];
+    return text.find(data, live, word, size);
+}

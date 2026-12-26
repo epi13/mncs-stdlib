@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -330,7 +331,7 @@ def test_bundle_verify_roundtrip(root, mncs_bin):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("filename", ["library-consumer.mncs", "byte-utilities.mncs"])
+@pytest.mark.parametrize("filename", ["library-consumer.mncs", "byte-utilities.mncs", "byte-search.mncs"])
 def test_bundle_only_resolution(root, mncs_bin, filename):
     # No filesystem root at all: the pin alone must satisfy the import.
     consumer = os.path.join(root, "examples", "source", filename)
@@ -370,18 +371,29 @@ def test_bounded_execution_cases(root, library_root, mncs_bin, tmp_path, module,
 
 
 @pytest.mark.parametrize("backend", ["research-bytecode", "cranelift"])
-def test_byte_utility_contracts(root, library_root, mncs_bin, tmp_path, backend):
+@pytest.mark.parametrize("source,name,count", [
+    ("examples/source/byte-utilities.mncs", "byte-utilities", 97),
+    ("examples/source/byte-search.mncs", "byte-search", 74),
+    ("library/std/text_scan.mncs", "text-scan", 32),
+    ("examples/source/byte-search.mncs", "search-widths", 128),
+])
+def test_byte_utility_contracts(root, library_root, mncs_bin, tmp_path, backend, source, name, count):
     output = tmp_path / backend
-    corpus = os.path.join(root, "examples/execution/byte-utilities-corpus.json")
+    if name == "search-widths":
+        corpus = str(tmp_path / "search-widths.json")
+        subprocess.run([sys.executable, os.path.join(root, "scripts/gen_byte_search.py"),
+                        "--widths-output", corpus], check=True)
+    else:
+        corpus = os.path.join(root, "examples/execution", name + "-corpus.json")
     result = run_mncs(mncs_bin, [
-        "experiment", "run", os.path.join(root, "examples/source/byte-utilities.mncs"),
+        "experiment", "run", os.path.join(root, source),
         "--backend", backend, "--corpus", corpus, "--output-dir", str(output),
     ], library_root)
     assert result.returncode == 0, (result.stderr or result.stdout)[-2000:]
     report = json.loads((output / "result.json").read_text(encoding="utf-8"))
     with open(corpus, encoding="utf-8") as handle:
         expected = {case["id"] for case in json.load(handle)["cases"]}
-    assert len(expected) == len(report["cases"]) == 97
+    assert len(expected) == len(report["cases"]) == count
     assert {case["case_id"] for case in report["cases"]} == expected
     assert report["status"] in ("PASS", "UNKNOWN")
     assert not [case["case_id"] for case in report["cases"]

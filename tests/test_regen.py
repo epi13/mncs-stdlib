@@ -14,6 +14,7 @@ import sys
 # Generators that write into examples/execution/ on their own.
 OUT_GENERATORS = [
     "scripts/gen_byte_utilities.py",
+    "scripts/gen_byte_search.py",
     "scripts/gen_bounded_collections.py",
     "scripts/gen_json_jcs_corpus.py",
     "scripts/gen_budget_corpus.py",

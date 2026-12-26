@@ -1,6 +1,6 @@
 # MNCS standard library — module catalog
 
-This tree is the library itself: 71 MNCS modules, semantically
+This tree is the library itself: 72 MNCS modules, semantically
 authoritative at the MNCS level. Consumers bind to these modules by
 identity and bounded agreement, never by re-implementing the same
 helpers ad hoc.
@@ -65,6 +65,7 @@ form of this table.
 | `std/budget.mncs` | `mncs.std.budget.v1` | 0.6 | Total cumulative resource admission with overflow-safe repeated charges. |
 | `std/application.mncs` | `mncs.std.application.v1` | 0.16 | mncs.std.application — the reusable typed application-entry contract. |
 | `std/byte_cursor.mncs` | `mncs.std.byte_cursor.v1` | 0.13 | Half-open field and line spans over bounded byte views. |
+| `std/byte_search.mncs` | `mncs.std.byte_search.v1` | 0.13 | Overlapping, cross-page Shift-And byte search with optional ASCII folding. |
 | `std/byte_writer.mncs` | `mncs.std.byte_writer.v1` | 0.14 | Atomic byte and integer appends for application output. |
 | `std/decimal.mncs` | `mncs.std.decimal.v1` | 0.13 | Incremental checked unsigned decimal parsing. |
 | `std/channel.mncs` | `mncs.std.channel.v1` | 0.13 | mncs.std.channel — deterministic bounded-channel contracts. |
@@ -223,19 +224,41 @@ quoted CSV fields.
   the offset. Read `[start, end)` only when `valid`. Continue at
   `next_offset` only when `terminated` is true. A final delimiter leaves
   one empty field. `line` treats EOF as no line, removes CR immediately
-  before LF and preserves a bare CR. Each call scans the bounded view.
+  before LF and preserves a bare CR. Each call scans from the supplied
+  offset to the end of the view.
 * `decimal.parse_u64` accepts one or more ASCII digits, including leading
   zeros. Check `accepted` before reading the value. For separate pages,
   use `begin` once and pass the state through `extend` for each range.
-  The first error sticks. `digits` counts the good prefix and `overflow`
-  distinguishes overflow from invalid syntax or bounds.
+  Only the supplied range is traversed. The first error sticks. `digits`
+  counts the good prefix and `overflow` distinguishes overflow from invalid
+  syntax or bounds.
 * `byte_writer.open` starts a 1024-byte output for either application
   stream. Use `put`, `append`, `append_span`, `put_u64` and `put_i64`.
   Failed appends leave prior bytes intact and clear `ok` permanently.
   Check `ok` before publishing. `finish` returns an empty view on failure
   or the exact live bytes on success.
 
-Run both backend contracts with a configured Language binary.
+### Choosing a byte search
+
+Use `text_scan.find` for one literal in a window up to 64 bytes. It tests
+only possible starting positions and checks the first and last bytes
+before inspecting an interior. It returns the first offset or -1.
+
+Use [byte_search](std/byte_search.mncs) for repeated searches, overlapping
+matches or paged input. Prepare a nonempty pattern of at most 64 bytes.
+The 256-entry table costs 2 KiB of mask storage. Each byte advances all
+candidate prefixes with one table lookup. Matching is byte-exact unless
+ASCII folding is requested. Non-ASCII bytes are always literal.
+
+Start with `begin()` and pass the returned state to `feed` for each page
+of up to 1024 bytes. Keep the same pattern. Empty pages preserve partial
+matches. A fresh state lets another stream reuse the table. Check `valid`
+before reading `count`, and read the absolute zero-based `first` only for
+nonzero counts. Empty patterns and position overflow invalidate the stream.
+For example, searching for `aba` across `zab` and `aba` finds offsets 1
+and 3. See the [executable example](../examples/source/byte-search.mncs).
+
+Run the byte contracts on both backends with a configured Language binary.
 
 ```bash
 python3 -m pytest tests/test_toolchain.py -k byte_utility -q

@@ -35,33 +35,22 @@ module mncs.std.text_scan.v1;
 
 use mncs.core.bytes.v1 as bytes;
 
-// Window equality: the N-byte needle matches the haystack at `start`.
-// Guards keep the verdict inside both declared lengths, and every
-// projection is clamped into the view's runtime length, so the operation
-// is total even for overlong or misaligned inputs. The clamp matters
-// because selection is strict: both `select` candidates evaluate, so a
-// guarded-away projection would still trap on an out-of-bounds index.
+// Check bounds before slicing. Subtraction avoids wrapping an untrusted
+// offset plus length into the live window.
 fn window_equal<N: Nat>(hay: [byte; up_to 64], hay_length: u64, start: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
-    if hay.len == 0 {
-        return start == 0 && needle_length == 0;
-    }
     let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
-    let fits: bool = needle_length <= needle.len && start <= hlen && needle_length <= hlen -% start;
-    iterate j over needle carrying same: bool = fits {
-        let k: u64 = start +% j;
-        let live: bool = j < needle_length && k < hlen;
-        let slot: u64 = select(k < hlen, k, 0);
-        next same = same && select(live, hay[slot] == needle[j], true);
+    if needle_length > needle.len || start > hlen || needle_length > hlen -% start {
+        return false;
+    }
+    iterate j over hay[start..start + needle_length] carrying same: bool = true {
+        next same = same && hay[start + j] == needle[j];
     }
     return same;
 }
 
 // Literal-term detection: the needle occurs anywhere in the view.
 fn contains<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
-    iterate i over hay carrying found: bool = false {
-        next found = found || window_equal(hay, hay_length, i, needle, needle_length);
-    }
-    return found;
+    return find(hay, hay_length, needle, needle_length) >= 0;
 }
 
 // Bounded prefix check.
@@ -69,14 +58,11 @@ fn starts_with<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N]
     return window_equal(hay, hay_length, 0, needle, needle_length);
 }
 
-// Bounded suffix check. The start is computed with wrapping subtraction,
-// but the `fits` guard inside `window_equal` keeps the result total: an
-// overlong needle simply cannot fit and reports false.
+// Compute the suffix relative to the live prefix.
 fn ends_with<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
     let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
-    let fits: bool = needle_length <= hlen;
-    let start: u64 = hlen -% needle_length;
-    return select(fits, window_equal(hay, hay_length, start, needle, needle_length), false);
+    if needle_length > hlen { return false; }
+    return window_equal(hay, hlen, hlen - needle_length, needle, needle_length);
 }
 
 // Exact view equality over explicit lengths: true when both declared
@@ -120,11 +106,32 @@ fn equals_folded<N: Nat>(value: [byte; up_to 64], value_length: u64, target: [by
 // First occurrence index as i64, or -1 when the needle is absent. The
 // sentinel stays inside the i64 vocabulary; -1 can never be a valid index.
 fn find<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needle_length: u64) -> (result: i64) {
-    iterate i over hay carrying found: i64 = -1 {
-        let hit: bool = window_equal(hay, hay_length, i, needle, needle_length);
-        next found = select(found == -1 && hit, i as i64, found);
+    if hay.len == 0 { return -1; }
+    if needle_length == 0 { return 0; }
+    let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
+    if needle_length > hlen || needle_length > needle.len { return -1; }
+    let positions: u64 = hlen - needle_length + 1;
+    iterate i over hay[0..positions] carrying found: i64 = -1 {
+        next found = find_step(hay, i, needle, needle_length, found);
     }
     return found;
+}
+
+// Branch before comparing the interior. A strict select would still
+// scan the full needle after a hit or a mismatching first/last byte.
+fn find_step<N: Nat>(hay: [byte; up_to 64], i: u64, needle: [byte; N], length: u64, found: i64) -> (result: i64) {
+    if found >= 0 || length == 0 || length > needle.len || i >= hay.len || length > hay.len -% i {
+        return found;
+    }
+    let last: u64 = length - 1;
+    if hay[i] != needle[0] || hay[i + last] != needle[last] {
+        return found;
+    }
+    if length <= 2 { return i as i64; }
+    iterate k over hay[i + 1..i + last] carrying same: bool = true {
+        next same = same && hay[i + 1 + k] == needle[1 + k];
+    }
+    return select(same, i as i64, found);
 }
 
 // Deterministic byte-lexicographic ordering over explicit lengths: -1 when

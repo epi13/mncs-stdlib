@@ -1,0 +1,14 @@
+mncs 0.13;
+module examples.search_cost;
+use mncs.std.text_scan.v1 as text;
+use mncs.std.byte_cursor.v1 as cursor;
+use mncs.std.decimal.v1 as decimal;
+fn field(data: [byte; up_to 1024], start: u64) -> (result: u64) {
+    return cursor.field(data, start, 44).end;
+}
+fn number(data: [byte; up_to 1024], start: u64) -> (result: u64) {
+    return decimal.extend(decimal.begin(), data, start, data.len).value;
+}
+fn find(data: [byte; up_to 64], word: [byte; 4]) -> (result: bool) {
+    return text.contains(data, data.len, word, 4);
+}
