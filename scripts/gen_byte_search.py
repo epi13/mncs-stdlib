@@ -41,6 +41,7 @@ def vectors():
     yield case("counter-overflow", "rejected", [b"A", MAX, 1])
     yield case("invalid-count", "rejected", [b"A", 2, 3])
     yield case("three-pages", "long_stream", [b"ABCD"])
+    yield case("literal-ranges", "literal_ranges", [])
     # Budgets guard against rescanning the entire input for a short span.
     yield case("late-range", "late_range", [], budget=2000)
     for name, data, live, size, expected in [

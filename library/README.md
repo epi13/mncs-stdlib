@@ -216,6 +216,11 @@ the returned boolean must be true.
 
 ### Byte-oriented applications
 
+Use [Language bb7082c](https://github.com/epi13/mncs-language/commit/bb7082c367a30120eacdcbef7081ed941a56144f)
+or a later build with the bounded-view fixes. Older compilers may reject
+generic subranges with MNE182 or MNE188, or read a nonempty literal as an
+empty page. The cursor and decimal modules still use profile 0.13.
+
 The [consumer](../examples/source/byte-utilities.mncs) uses half-open
 byte ranges throughout. No operation validates Unicode or interprets
 quoted CSV fields.

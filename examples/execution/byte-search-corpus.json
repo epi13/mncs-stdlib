@@ -7843,6 +7843,25 @@
    ]
   },
   {
+   "id": "literal-ranges",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.byte_search",
+     "function": "literal_ranges"
+    },
+    "arguments": [],
+    "step_budget": 200000
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": true
+     }
+    }
+   ]
+  },
+  {
    "id": "late-range",
    "request": {
     "schema_version": "0.1",

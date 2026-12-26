@@ -17,14 +17,11 @@ fn field<N: Nat>(data: [byte; up_to N], offset: u64, delimiter: byte) -> (result
     if offset > data.len {
         return ByteSpan { start: 0, end: 0, next_offset: 0, terminated: false, valid: false };
     }
-    // Profile 0.13 admits at most 1024 bytes. Slicing a generic view
-    // loses its static bound (MNE182), so slice a fixed iteration domain
-    // and read only the requested positions in the original input.
-    let domain: [byte; 1024] = [0; 1024];
-    iterate i over domain[0..data.len - offset] carrying stop: u64 = data.len {
-        let pos: u64 = offset + i;
-        next stop = select(stop == data.len && data[pos] == delimiter, pos, stop);
+    let tail: [byte; up_to N] = data[offset..data.len];
+    iterate i over tail carrying index: u64 = tail.len {
+        next index = select(index == tail.len && tail[i] == delimiter, i, index);
     }
+    let stop: u64 = offset + index;
     let hit: bool = stop < data.len;
     return ByteSpan { start: offset, end: stop, next_offset: select(hit, stop +% 1, stop), terminated: hit, valid: true };
 }

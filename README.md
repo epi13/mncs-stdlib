@@ -80,20 +80,23 @@ batch. The script compares answers before reporting timings. Use
 workload against a different source tree with the same Language binary.
 CLI timings always refer to the current checkout.
 
-The [native benchmark](examples/source/search-cost.mncs) gave these
-results against the previous revision `f0ddbb4` with the same Language
-binary. Step counts describe these inputs on research bytecode. Wall
-time depends on the machine, and unresolved proof obligations remain
-`UNKNOWN`.
+The [native benchmark](examples/source/search-cost.mncs) compares revisions
+with the same Language binary. The current column uses the bounded-view
+fixes linked from [STDLIB-P-005](pressures/STDLIB-P-005-view-literal.md)
+and [STDLIB-P-006](pressures/STDLIB-P-006-generic-range.md). The cursor
+and decimal parser now traverse the live slice directly, removing a
+1,024-byte auxiliary sequence from each function. Step counts apply to
+these inputs on research bytecode. Wall time depends on the machine,
+and unresolved proof obligations remain `UNKNOWN`.
 
-| Workload | Previous steps | Updated steps |
-| --- | ---: | ---: |
-| Find the first four-byte literal at the start of 64 bytes | 7,115 | 1,626 |
-| Find it at the last possible position | 7,115 | 2,406 |
-| Miss in 64 identical bytes | 7,115 | 2,357 |
-| Read a field starting at byte 1,018 of 1,024 | 15,382 | 112 |
-| Parse the last six decimal digits of 1,024 bytes | 34,970 | 345 |
-| Parse all three digits of a short input | 193 | 189 |
+| Workload | `f0ddbb4` | `093c32b` | Current steps |
+| --- | ---: | ---: | ---: |
+| Find the first four-byte literal at the start of 64 bytes | 7,115 | 1,626 | 1,626 |
+| Find it at the last possible position | 7,115 | 2,406 | 2,406 |
+| Miss in 64 identical bytes | 7,115 | 2,357 | 2,357 |
+| Read a field starting at byte 1,018 of 1,024 | 15,382 | 112 | 103 |
+| Parse the last six decimal digits of 1,024 bytes | 34,970 | 345 | 335 |
+| Parse all three digits of a short input | 193 | 189 | 182 |
 
 ## Layout
 
