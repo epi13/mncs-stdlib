@@ -1,0 +1,84 @@
+mncs 0.19;
+
+// mncs.std.checked_arith — overflow-checked and saturating scalar arithmetic.
+//
+// Consolidates division-guard multiplication overflow detection, saturating
+// accumulation, and KiB/MiB byte scaling shared across `mncs-vm`, `mncs-platform`,
+// and resource/budget meters without requiring 128-bit host integers.
+module mncs.std.checked_arith.v1;
+
+record CheckedU64 {
+    value: u64,
+    ok: bool
+}
+
+record CheckedI64 {
+    value: i64,
+    ok: bool
+}
+
+fn u64_max() -> (result: u64) {
+    return 18446744073709551615;
+}
+
+fn checked_add_u64(a: u64, b: u64) -> (result: CheckedU64) {
+    let ov: bool = b > u64_max() -% a;
+    return CheckedU64 { value: select(ov, 0, a +% b), ok: !ov };
+}
+
+fn saturating_add_u64(a: u64, b: u64) -> (result: u64) {
+    let ov: bool = b > u64_max() -% a;
+    return select(ov, u64_max(), a +% b);
+}
+
+fn checked_sub_u64(a: u64, b: u64) -> (result: CheckedU64) {
+    let ov: bool = a < b;
+    return CheckedU64 { value: select(ov, 0, a -% b), ok: !ov };
+}
+
+fn saturating_sub_u64(a: u64, b: u64) -> (result: u64) {
+    return select(a < b, 0, a -% b);
+}
+
+fn checked_mul_u64(a: u64, b: u64) -> (result: CheckedU64) {
+    if a == 0 || b == 0 {
+        return CheckedU64 { value: 0, ok: true };
+    }
+    let ov: bool = a > (u64_max() / b);
+    return CheckedU64 { value: select(ov, 0, a *% b), ok: !ov };
+}
+
+fn saturating_mul_u64(a: u64, b: u64) -> (result: u64) {
+    let r: CheckedU64 = checked_mul_u64(a, b);
+    return select(r.ok, r.value, u64_max());
+}
+
+fn checked_div_u64(a: u64, b: u64) -> (result: CheckedU64) {
+    if b == 0 { return CheckedU64 { value: 0, ok: false }; }
+    return CheckedU64 { value: a / b, ok: true };
+}
+
+fn checked_kib_to_bytes(kib: u64) -> (result: CheckedU64) {
+    return checked_mul_u64(kib, 1024);
+}
+
+fn checked_mib_to_bytes(mib: u64) -> (result: CheckedU64) {
+    return checked_mul_u64(mib, 1048576);
+}
+
+fn checked_add_i64(a: i64, b: i64) -> (result: CheckedI64) {
+    let smax: i64 = 9223372036854775807;
+    let smin: i64 = 9223372036854775808 as i64;
+    let ov_pos: bool = b > 0 && a > smax -% b;
+    let ov_neg: bool = b < 0 && a < smin -% b;
+    let ov: bool = ov_pos || ov_neg;
+    return CheckedI64 { value: select(ov, 0, a +% b), ok: !ov };
+}
+
+fn checked_div_i64(a: i64, b: i64) -> (result: CheckedI64) {
+    let smin: i64 = 9223372036854775808 as i64;
+    if b == 0 || (a == smin && b == -1) {
+        return CheckedI64 { value: 0, ok: false };
+    }
+    return CheckedI64 { value: a / b, ok: true };
+}

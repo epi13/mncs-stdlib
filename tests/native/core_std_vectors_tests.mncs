@@ -1,0 +1,42 @@
+mncs 0.19;
+
+module mncs.stdlib.tests.core_std_vectors;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.sha256.v1 as sha256;
+use mncs.std.decimal.v1 as decimal;
+use mncs.std.byte_search.v1 as bsearch;
+use mncs.std.platform.v1 as std_plat;
+
+test sha256_nist_vectors_and_decimal_search() -> (result: TestResult) {
+    // NIST FIPS 180-4 SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223...
+    let abc: [byte; up_to 1024] = [97, 98, 99];
+    let d_abc: [byte; 32] = sha256.digest_standard(abc);
+    let nist_ok: bool = d_abc[0] == 186 && d_abc[1] == 120 && d_abc[2] == 22 && d_abc[3] == 191
+        && d_abc[31] == 173;
+
+    // Checked decimal parsing
+    let num_txt: [byte; up_to 1024] = [52, 50, 57, 54]; // "4296"
+    let parsed: decimal.DecimalState = decimal.parse_u64<1024>(num_txt);
+    let bad_txt: [byte; up_to 1024] = [52, 120]; // "4x"
+    let bad_p: decimal.DecimalState = decimal.parse_u64<1024>(bad_txt);
+
+    // Byte search literal match
+    let hay: [byte; up_to 1024] = [109, 110, 99, 115, 45, 115, 116, 100, 108, 105, 98]; // "mncs-stdlib"
+    let needle: [byte; up_to 64] = [115, 116, 100]; // "std"
+    let pat: bsearch.BytePattern = bsearch.prepare(needle, false);
+    let found: bsearch.SearchState = bsearch.feed<1024>(pat, bsearch.begin(), hay);
+
+    // std.platform version envelope check
+    let v_req: std_plat.Version = std_plat.make_version(0, 14, 0);
+    let v_got: std_plat.Version = std_plat.make_version(0, 19, 0);
+    let v_ok: bool = std_plat.version_satisfies(std_plat.Envelope.AtLeast, v_req, v_got);
+
+    return from_assertion(equals_bool(
+        true,
+        nist_ok && decimal.accepted(parsed) && parsed.value == 4296 && !decimal.accepted(bad_p)
+            && found.count == 1 && found.first == 5 && v_ok,
+        40201
+    ));
+}

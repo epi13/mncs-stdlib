@@ -1,0 +1,62 @@
+mncs 0.19;
+
+module mncs.stdlib.tests.hex_arith;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.hex.v1 as hex;
+use mncs.std.checked_arith.v1 as arith;
+
+test hex_encode_decode_and_digest_formatting() -> (result: TestResult) {
+    let b_ok: hex.HexByte = hex.decode_byte(65, 102); // 'A','f' -> 0xAF (175)
+    let b_bad: hex.HexByte = hex.decode_byte(71, 48); // 'G','0' -> invalid
+    let valid_ok: bool = hex.is_valid_hex([48, 57, 97, 102, 65, 70]);
+    let valid_bad: bool = hex.is_valid_hex([48, 122]);
+
+    // Digest starting with [0xDE, 0xAD, 0xBE, 0xEF, ...]
+    let d0: [byte; 32] = [0; 32];
+    let d1: [byte; 32] = replace(d0, 0, 222);
+    let d2: [byte; 32] = replace(d1, 1, 173);
+    let d3: [byte; 32] = replace(d2, 2, 190);
+    let d4: [byte; 32] = replace(d3, 3, 239);
+    let fp32: [byte; 32] = hex.encode_fingerprint_32(d4);
+    let id71: [byte; 71] = hex.format_sha256_id(d4);
+    // fp32[0..8] == "deadbeef" ([100,101,97,100,98,101,101,102])
+    let fp_ok: bool = fp32[0] == 100 && fp32[1] == 101 && fp32[2] == 97 && fp32[3] == 100
+        && fp32[4] == 98 && fp32[5] == 101 && fp32[6] == 101 && fp32[7] == 102;
+    // id71[0..7] == "sha256:", id71[7..11] == "dead"
+    let id_ok: bool = id71[0] == 115 && id71[6] == 58 && id71[7] == 100 && id71[10] == 100;
+
+    return from_assertion(equals_bool(
+        true,
+        b_ok.valid && b_ok.value == 175 && !b_bad.valid
+            && valid_ok && !valid_bad && fp_ok && id_ok,
+        40001
+    ));
+}
+
+test checked_and_saturating_arithmetic() -> (result: TestResult) {
+    let umax: u64 = arith.u64_max();
+    let add_ov: arith.CheckedU64 = arith.checked_add_u64(umax, 1);
+    let add_sat: u64 = arith.saturating_add_u64(umax, 5);
+    let sub_ov: arith.CheckedU64 = arith.checked_sub_u64(3, 5);
+    let sub_sat: u64 = arith.saturating_sub_u64(3, 5);
+    let mul_ok: arith.CheckedU64 = arith.checked_mul_u64(1000, 2000);
+    let mul_ov: arith.CheckedU64 = arith.checked_mul_u64(umax, 2);
+    let div_0: arith.CheckedU64 = arith.checked_div_u64(10, 0);
+    let kib_ok: arith.CheckedU64 = arith.checked_kib_to_bytes(262144);
+    let kib_ov: arith.CheckedU64 = arith.checked_kib_to_bytes(umax);
+    let smin: i64 = 9223372036854775808 as i64;
+    let idiv_ov: arith.CheckedI64 = arith.checked_div_i64(smin, -1);
+
+    return from_assertion(equals_bool(
+        true,
+        !add_ov.ok && add_sat == umax
+            && !sub_ov.ok && sub_sat == 0
+            && mul_ok.ok && mul_ok.value == 2000000 && !mul_ov.ok
+            && !div_0.ok
+            && kib_ok.ok && kib_ok.value == 268435456 && !kib_ov.ok
+            && !idiv_ov.ok,
+        40002
+    ));
+}

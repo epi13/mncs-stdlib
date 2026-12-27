@@ -1,0 +1,52 @@
+{
+  "schema_version": "mncs.stdlib.native-convergence-evidence/1",
+  "generation": "gen-10",
+  "date": "2026-12-26",
+  "repository": "mncs-stdlib",
+  "baseline_commit": "00c25a6",
+  "qualified_consumer_commits": {
+    "mncs-vm": "0fd248a",
+    "mncs-platform": "2efeea4"
+  },
+  "baseline": {
+    "host_source_files": 37,
+    "host_source_lines": 6949,
+    "host_languages": ["python", "rust", "shell"],
+    "native_mncs_files": 113,
+    "native_mncs_lines": 20412,
+    "pytest_baseline": {
+      "passed": 28,
+      "deselected_toolchain": 32,
+      "duration_seconds": 4.43
+    }
+  },
+  "converted": {
+    "host_source_files": 0,
+    "host_source_lines": 0,
+    "host_languages": [],
+    "new_consolidated_modules": [
+      "library/std/hex.mncs",
+      "library/std/checked_arith.mncs",
+      "library/std/manifest.mncs"
+    ],
+    "native_test_suites": [
+      "tests/native/hex_arith_tests.mncs",
+      "tests/native/manifest_symbol_tests.mncs",
+      "tests/native/core_std_vectors_tests.mncs",
+      "tests/native/consumer_qualification_tests.mncs"
+    ]
+  },
+  "bootstrap_and_runtime_measurements": {
+    "compiler": "mncs-compiler Gen-10 stage3.elf",
+    "entry_target": "mncs:0.2:function:mncs.std.manifest.v1::verify_and_query",
+    "standalone_elf_bytes": 22096,
+    "peak_rss_kib": 2280,
+    "ms_per_call": 0.60,
+    "throughput_calls_per_second": 1660.8
+  },
+  "ecosystem_consolidation": {
+    "hex_and_digest_formatting": "Consolidated into mncs.std.hex.v1 (verified byte-identical with mncs-vm dag.mncs and mncs-platform identity.mncs)",
+    "overflow_safe_arithmetic": "Consolidated into mncs.std.checked_arith.v1 (division-guard mul, saturating ops, KiB/MiB byte scaling)",
+    "manifest_and_symbol_discovery": "Converted core verification and exact/prefix/fuzzy symbol discovery from tools/gen_manifest.py and tools/stdlib_info.py into mncs.std.manifest.v1"
+  }
+}

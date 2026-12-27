@@ -1,0 +1,34 @@
+mncs 0.19;
+
+module mncs.stdlib.tests.consumer_qualification;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.hex.v1 as hex;
+use mncs.std.checked_arith.v1 as arith;
+use mncs.vm.dag.v1 as vm_dag;
+use mncs.platform.identity.v1 as plat_id;
+
+test stdlib_vm_and_platform_cross_qualification() -> (result: TestResult) {
+    // 1. std.hex and vm.dag agree byte-for-byte on SHA-256 content identity formatting
+    let payload: [byte; up_to 4096] = [123, 34, 107, 34, 58, 49, 125];
+    let dig: [byte; 32] = vm_dag.compute_artifact_digest(payload);
+    let vm_fmt: [byte; 71] = vm_dag.format_artifact_id(dig);
+    let std_fmt: [byte; 71] = hex.format_sha256_id(dig);
+    let fmt_agree: bool = vm_fmt == std_fmt;
+
+    // 2. std.hex 128-bit fingerprint matches platform.identity SHA-256-128 output
+    let raw_mid: [byte; up_to 1024] = [
+        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102,
+        48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102
+    ];
+    let mid_fact: plat_id.MachineIdentityFact = plat_id.classify_machine_id(raw_mid, true, true);
+    let kib_r: arith.CheckedU64 = arith.checked_kib_to_bytes(524288);
+
+    return from_assertion(equals_bool(
+        true,
+        fmt_agree && mid_fact.status == 0 && mid_fact.value_len == 32
+            && kib_r.ok && kib_r.value == 536870912,
+        40301
+    ));
+}

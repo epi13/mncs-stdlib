@@ -1,0 +1,132 @@
+mncs 0.19;
+
+// mncs.std.manifest — native standard library manifest verification,
+// profile compatibility checking, and case-insensitive symbol discovery.
+//
+// Replaces the core logic of `tools/gen_manifest.py` and `tools/stdlib_info.py`
+// in pure MNCS.
+module mncs.std.manifest.v1;
+
+use mncs.std.sha256.v1 as sha256;
+use mncs.std.hex.v1 as hex;
+
+record ProfileVersion {
+    major: u64,
+    minor: u64,
+    valid: bool
+}
+
+record ModuleEntry {
+    name_hash: u64,
+    profile_major: u64,
+    profile_minor: u64,
+    digest: [byte; 32]
+}
+
+record SymbolMatchResult {
+    // match_kind: 0=none, 1=exact, 2=prefix, 3=fuzzy_edit1
+    match_kind: u64,
+    matched: bool
+}
+
+record QuerySummary {
+    digest_valid: bool,
+    profile_compatible: bool,
+    match_kind: u64,
+    bundle_digest_hex: [byte; 71]
+}
+
+fn ascii_lower(b: byte) -> (result: byte) {
+    let is_upper: bool = b >= 65 && b <= 90;
+    return select(is_upper, ((b as u64) +% 32) as byte, b);
+}
+
+// Compare profile versions: returns true iff candidate <= max_allowed.
+fn profile_within_max(cand_maj: u64, cand_min: u64, max_maj: u64, max_min: u64) -> (result: bool) {
+    if cand_maj < max_maj { return true; }
+    if cand_maj > max_maj { return false; }
+    return cand_min <= max_min;
+}
+
+// Case-insensitive exact match on bounded symbol names.
+fn eq_ci(a: [byte; up_to 64], b: [byte; up_to 64]) -> (result: bool) {
+    if a.len != b.len { return false; }
+    iterate i over a carrying same: bool = true {
+        next same = same && ascii_lower(a[i]) == ascii_lower(b[i]);
+    }
+    return same;
+}
+
+// Case-insensitive prefix match: returns true iff `prefix` is a prefix of `name`.
+fn starts_with_ci(name: [byte; up_to 64], prefix: [byte; up_to 64]) -> (result: bool) {
+    if prefix.len > name.len { return false; }
+    iterate i over prefix carrying same: bool = true {
+        next same = same && ascii_lower(name[i]) == ascii_lower(prefix[i]);
+    }
+    return same;
+}
+
+// Case-insensitive single-substitution or adjacent-transposition fuzzy match
+// (matching stdlib_info.py's fuzzy query contract for equal-length typos).
+fn fuzzy_equal_len_ci(a: [byte; up_to 64], b: [byte; up_to 64]) -> (result: bool) {
+    if a.len != b.len || a.len == 0 { return false; }
+    iterate i over a carrying diffs: u64 = 0 {
+        let neq: bool = ascii_lower(a[i]) != ascii_lower(b[i]);
+        next diffs = diffs +% select(neq, 1, 0);
+    }
+    if diffs == 1 { return true; }
+    if diffs != 2 { return false; }
+    // Check if the 2 differing positions are an adjacent swap.
+    iterate j over a carrying swapped: bool = false {
+        let has_next: bool = j +% 1 < a.len;
+        let nj: u64 = select(has_next, j +% 1, 0);
+        let is_swap: bool = has_next
+            && ascii_lower(a[j]) != ascii_lower(b[j])
+            && ascii_lower(a[j]) == ascii_lower(b[nj])
+            && ascii_lower(a[nj]) == ascii_lower(b[j]);
+        next swapped = swapped || is_swap;
+    }
+    return swapped;
+}
+
+fn match_symbol(name: [byte; up_to 64], query: [byte; up_to 64]) -> (result: SymbolMatchResult) {
+    if eq_ci(name, query) {
+        return SymbolMatchResult { match_kind: 1, matched: true };
+    }
+    if starts_with_ci(name, query) {
+        return SymbolMatchResult { match_kind: 2, matched: true };
+    }
+    if fuzzy_equal_len_ci(name, query) {
+        return SymbolMatchResult { match_kind: 3, matched: true };
+    }
+    return SymbolMatchResult { match_kind: 0, matched: false };
+}
+
+// Compute SHA-256 content digest of a module source slice (up to 1024 bytes).
+fn module_digest(source: [byte; up_to 1024]) -> (result: [byte; 32]) {
+    return sha256.digest_standard(source);
+}
+
+// Verify module source digest, profile compatibility, and symbol query in one
+// standalone native entry point (compilable to a standalone ELF).
+fn verify_and_query(
+    source: [byte; up_to 1024],
+    expected_digest: [byte; 32],
+    mod_major: u64,
+    mod_minor: u64,
+    max_major: u64,
+    max_minor: u64,
+    sym_name: [byte; up_to 64],
+    query: [byte; up_to 64]
+) -> (result: QuerySummary) {
+    let actual: [byte; 32] = module_digest(source);
+    let dig_ok: bool = actual == expected_digest;
+    let prof_ok: bool = profile_within_max(mod_major, mod_minor, max_major, max_minor);
+    let sm: SymbolMatchResult = match_symbol(sym_name, query);
+    return QuerySummary {
+        digest_valid: dig_ok,
+        profile_compatible: prof_ok,
+        match_kind: sm.match_kind,
+        bundle_digest_hex: hex.format_sha256_id(actual)
+    };
+}

@@ -6,8 +6,10 @@
 The canonical MNCS standard library: normal reusable MNCS facilities, written in MNCS itself, distributed as content-addressed modules, and consumed by ordinary MNCS programs through the toolchain's module resolution — no vendoring, no host-language fallbacks, no repository layout knowledge required.
 
 ```bash
-python3 -m pytest tests/ -k 'not toolchain' -q
+MNCS_COMPILER_CHECKOUT=../mncs-compiler MNCS_COMPILER_GENERATION=10 ../mncs-test/bin/mncs-test gen9 --dependency library/std/hex.mncs --dependency library/std/checked_arith.mncs tests/native/hex_arith_tests.mncs
 ```
+
+See [docs/native-bootstrap.md](docs/native-bootstrap.md) and [evidence/gen10-native-stdlib-convergence-20261226.json](evidence/gen10-native-stdlib-convergence-20261226.json) for Gen-10 pure-MNCS convergence details.
 
 Declared capabilities (declarations do not establish execution health):
 

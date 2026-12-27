@@ -1,0 +1,51 @@
+mncs 0.19;
+
+module mncs.stdlib.tests.manifest_symbol;
+
+use mncs.test.assertions;
+use mncs.test.suite;
+use mncs.std.manifest.v1 as manifest;
+
+test manifest_symbol_matching() -> (result: TestResult) {
+    let p_ok: bool = manifest.profile_within_max(0, 14, 0, 19);
+    let p_eq: bool = manifest.profile_within_max(0, 19, 0, 19);
+    let p_hi: bool = manifest.profile_within_max(0, 20, 0, 19);
+
+    let sym: [byte; up_to 64] = [112, 97, 114, 115, 101, 95, 117, 54, 52];
+    let q_exact: [byte; up_to 64] = [80, 65, 82, 83, 69, 95, 85, 54, 52];
+    let q_pref: [byte; up_to 64] = [112, 97, 114, 115, 101];
+    let q_fuzzy: [byte; up_to 64] = [112, 97, 115, 114, 101, 95, 117, 54, 52];
+    let q_miss: [byte; up_to 64] = [102, 111, 111, 98, 97, 114];
+
+    let m1: manifest.SymbolMatchResult = manifest.match_symbol(sym, q_exact);
+    let m2: manifest.SymbolMatchResult = manifest.match_symbol(sym, q_pref);
+    let m3: manifest.SymbolMatchResult = manifest.match_symbol(sym, q_fuzzy);
+    let m0: manifest.SymbolMatchResult = manifest.match_symbol(sym, q_miss);
+
+    return from_assertion(equals_bool(
+        true,
+        p_ok && p_eq && !p_hi
+            && m1.matched && m1.match_kind == 1
+            && m2.matched && m2.match_kind == 2
+            && m3.matched && m3.match_kind == 3
+            && !m0.matched && m0.match_kind == 0,
+        40101
+    ));
+}
+
+test manifest_digest_verification() -> (result: TestResult) {
+    let sym: [byte; up_to 64] = [112, 97, 114, 115, 101, 95, 117, 54, 52];
+    let q_fuzzy: [byte; up_to 64] = [112, 97, 115, 114, 101, 95, 117, 54, 52];
+    // NIST FIPS 180-4 SHA-256("abc")
+    let src: [byte; up_to 1024] = [97, 98, 99];
+    let dig: [byte; 32] = [
+        186, 120, 22, 191, 143, 1, 207, 234, 65, 65, 64, 222, 93, 174, 34, 35,
+        176, 3, 97, 163, 150, 23, 122, 156, 180, 16, 255, 97, 242, 0, 21, 173
+    ];
+    let q_ok: manifest.QuerySummary = manifest.verify_and_query(src, dig, 0, 14, 0, 19, sym, q_fuzzy);
+    return from_assertion(equals_bool(
+        true,
+        q_ok.digest_valid && q_ok.profile_compatible && q_ok.match_kind == 3,
+        40102
+    ));
+}
