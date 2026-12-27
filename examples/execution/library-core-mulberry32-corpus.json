@@ -1,0 +1,237 @@
+{
+ "schema_version": "0.1",
+ "name": "library-core-mulberry32",
+ "cases": [
+  {
+   "id": "counter-0",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 0,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 0,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter-1",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 1,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 63,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter-2147483648",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 2147483648,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 3208480509,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter-4294967295",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 4294967295,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 142530043,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter--1",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": -1,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 142530043,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter-4294967296",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 4294967296,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 0,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "counter-1841565813",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "mncs.core.random.v1",
+     "function": "mulberry32"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 1841565813,
+       "type": {
+        "bits": 64,
+        "signed": true
+       }
+      }
+     }
+    ],
+    "step_budget": 1024
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 1540829821,
+      "type": {
+       "bits": 64,
+       "signed": true
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

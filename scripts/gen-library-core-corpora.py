@@ -552,6 +552,13 @@ def text_map_cases():
 
 
 def main():
+    # Frozen unsigned 32-bit output vectors, including signed and wide carriers.
+    vectors = [(0, 0), (1, 63), (2147483648, 3208480509), (4294967295, 142530043),
+               (-1, 142530043), (4294967296, 0), (1841565813, 1540829821)]
+    emit("library-core-mulberry32-corpus.json", [
+        case(f"counter-{counter}", "mncs.core.random.v1", "mulberry32",
+             [integer(counter)], integer(output)) for counter, output in vectors
+    ])
     emit("library-core-status-corpus.json", status_cases())
     emit("status-summary-consumer-corpus.json", status_summary_consumer_cases())
     emit("text-map-corpus.json", text_map_cases())

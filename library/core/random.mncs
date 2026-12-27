@@ -76,3 +76,13 @@ fn two_bounded(state: u64, first_bound: u64, second_bound: u64) -> (result: TwoD
     let second_step: BoundedDraw = lcg_next_bounded(first_step.next_state, second_bound);
     return TwoDraws { next_state: second_step.next_state, first: first_step.value, second: second_step.value };
 }
+
+// Mulberry32 output for the current state after advancing by 0x6d2b79f5.
+// The caller owns the counter. Mask before every right shift so signed
+// carriers reproduce logical 32-bit shifts, including across wraparound.
+fn mulberry32(counter: i64) -> (result: i64) {
+    let state: i64 = counter & 4294967295;
+    let a: i64 = ((state ^ (state >> 15)) *% (state | 1)) & 4294967295;
+    let b: i64 = (a ^ (a +% ((a ^ (a >> 7)) *% (a | 61)))) & 4294967295;
+    return b ^ (b >> 14);
+}
