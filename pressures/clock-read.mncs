@@ -1,0 +1,8 @@
+mncs 0.13;
+module pressure.clock_read_probe;
+fn wall() -> (result: u64)
+    capability ticker
+    effect clock_read authorized_by ticker
+{
+    return clock_read();
+}

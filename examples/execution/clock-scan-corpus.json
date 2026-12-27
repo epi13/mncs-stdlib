@@ -147,6 +147,600 @@
    ],
    "expected_effects": [],
    "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-0",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 0,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 19700101,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-86399999",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 86399999,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 19700101,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-86400000",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 86400000,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 19700102,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-951782400000",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 951782400000,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 20000229,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-951868800000",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 951868800000,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 20000301,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-4107542400000",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 4107542400000,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 21000301,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-253402300799999",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 253402300799999,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 99991231,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-253402300800000",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 253402300800000,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 0,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "utc-18446744073709551615",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "utc_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 18446744073709551615,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "integer": {
+      "value": 0,
+      "type": {
+       "bits": 64,
+       "signed": false
+      }
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-19000229",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 19000229,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-20000229",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 20000229,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": true
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-21000229",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 21000229,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-24000229",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 24000229,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": true
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-20260431",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 20260431,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-20261200",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 20261200,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-20261301",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 20261301,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-99991231",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 99991231,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": true
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
+  },
+  {
+   "id": "valid-100000101",
+   "request": {
+    "schema_version": "0.1",
+    "target": {
+     "module": "examples.clock_scan",
+     "function": "valid_day"
+    },
+    "arguments": [
+     {
+      "integer": {
+       "value": 100000101,
+       "type": {
+        "bits": 64,
+        "signed": false
+       }
+      }
+     }
+    ],
+    "step_budget": 8192
+   },
+   "expected": [
+    {
+     "boolean": {
+      "value": false
+     }
+    }
+   ],
+   "expected_effects": [],
+   "prohibit_unexpected_effects": true
   }
  ]
 }

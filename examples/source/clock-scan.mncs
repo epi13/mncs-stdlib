@@ -43,3 +43,10 @@ fn fresh_window() -> (result: bool) {
 fn stale_window() -> (result: bool) {
     return clock.fresh_within(100, 1000, 500);
 }
+
+fn utc_day(millis: u64) -> (result: u64) {
+    return clock.utc_date(millis);
+}
+fn valid_day(date: u64) -> (result: bool) {
+    return clock.valid_date(date);
+}

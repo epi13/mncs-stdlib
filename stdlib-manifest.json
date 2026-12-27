@@ -1,5 +1,5 @@
 {
-  "bundle_identity": "mncs:stdlib-bundle:a6d3797ee928efb4b1766338cb334e5d542543e648dc8991a7b5f9bd85b24d74",
+  "bundle_identity": "mncs:stdlib-bundle:2595330e603d9819f9fd973266872336d4b2c5981646de690c26d915b29d2190",
   "bundle_path": "dist/stdlib-bundle.json",
   "library_path": "library",
   "module_count": 72,
@@ -350,7 +350,7 @@
       "profile": "0.13"
     },
     {
-      "content_sha256": "a825fe196cc3569576e2cadd2106b1b298be562df4582c5d6b9440221e0773b6",
+      "content_sha256": "f8ee8bfb9b5edfa5f02f3942dfad2597ca8c2384be8dc1e7afef4ddf0b5237ee",
       "imports": [],
       "name": "mncs.std.clock.v1",
       "path": "std/clock.mncs",
@@ -587,5 +587,5 @@
     "min": "0.5"
   },
   "schema_version": "mncs.stdlib-manifest/1",
-  "source_commit": "bb5b11a"
+  "source_commit": "177e138"
 }

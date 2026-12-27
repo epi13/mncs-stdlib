@@ -33,3 +33,35 @@ fn expired(deadline: u64, now: u64) -> (result: bool) {
 fn fresh_within(stored: u64, now: u64, budget: u64) -> (result: bool) {
     return elapsed(stored, now) <= budget;
 }
+
+// UTC calendar day for an unsigned Unix millisecond timestamp. Days
+// contain 86400 POSIX seconds. Return zero beyond 9999-12-31, the last
+// day representable in the four-digit-year YYYYMMDD interchange form.
+fn utc_date(millis: u64) -> (result: u64) {
+    if millis >= 253402300800000 { return 0; }
+    // March starts the year, placing the leap day at its end. The Unix
+    // epoch is 719468 days after March 1 of proleptic Gregorian year 0.
+    let days: u64 = millis / 86400000 +% 719468;
+    let era: u64 = days / 146097;
+    let within: u64 = days % 146097;
+    let year: u64 = (within -% (within / 1460) +% (within / 36524) -% (within / 146096)) / 365;
+    let ordinal: u64 = within -% (year *% 365 +% (year / 4) -% (year / 100));
+    let march: u64 = (5 *% ordinal +% 2) / 153;
+    let day: u64 = ordinal -% ((153 *% march +% 2) / 5) +% 1;
+    let month: u64 = (march +% 2) % 12 +% 1;
+    let civil: u64 = era *% 400 +% year +% select(month <= 2,1,0);
+    return civil *% 10000 +% month *% 100 +% day;
+}
+
+// Validate a packed Gregorian YYYYMMDD, including dates before 1970.
+fn valid_date(date: u64) -> (result: bool) {
+    if (date < 10000101) || (date > 99991231) { return false; }
+    let year: u64 = date / 10000;
+    let month: u64 = (date / 100) % 100;
+    let day: u64 = date % 100;
+    if (month == 0) || ((month > 12) || (day == 0)) { return false; }
+    let leap: bool = ((year % 4) == 0) && (((year % 100) != 0) || ((year % 400) == 0));
+    let short: bool = ((month == 4) || (month == 6)) || ((month == 9) || (month == 11));
+    let limit: u64 = select(month == 2,select(leap,29,28),select(short,30,31));
+    return day <= limit;
+}

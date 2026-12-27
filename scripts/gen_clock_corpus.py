@@ -74,6 +74,17 @@ cases = [
     case("stale-window", "stale_window", [], boolean(False), no_effects()),
 ]
 
+# Fixed POSIX timestamps are inputs, independent of the host clock.
+for millis, day in [(0, 19700101), (86399999, 19700101), (86400000, 19700102),
+                    (951782400000, 20000229), (951868800000, 20000301),
+                    (4107542400000, 21000301), (253402300799999, 99991231),
+                    (253402300800000, 0), (18446744073709551615, 0)]:
+    cases.append(case(f"utc-{millis}", "utc_day", [uinteger(millis)], uinteger(day), no_effects()))
+for day, valid in [(19000229, False), (20000229, True), (21000229, False),
+                   (24000229, True), (20260431, False), (20261200, False),
+                   (20261301, False), (99991231, True), (100000101, False)]:
+    cases.append(case(f"valid-{day}", "valid_day", [uinteger(day)], boolean(valid), no_effects()))
+
 corpus = {"schema_version": "0.1", "name": "clock-scan", "cases": cases}
 
 with open(os.path.join(OUT, "clock-scan-corpus.json"), "w") as handle:
