@@ -3,3 +3,8 @@ __pycache__/
 build/
 .build/
 .mncs-local/
+/.worktrees/
+/.mncs/cache/
+/.mncs/stdlib-check.json
+/tools/.mncs/cache/
+/target/

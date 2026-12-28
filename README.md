@@ -6,10 +6,12 @@
 The canonical MNCS standard library: normal reusable MNCS facilities, written in MNCS itself, distributed as content-addressed modules, and consumed by ordinary MNCS programs through the toolchain's module resolution — no vendoring, no host-language fallbacks, no repository layout knowledge required.
 
 ```bash
-MNCS_COMPILER_CHECKOUT=../mncs-compiler MNCS_COMPILER_GENERATION=10 ../mncs-test/bin/mncs-test gen9 --dependency library/std/hex.mncs --dependency library/std/checked_arith.mncs tests/native/hex_arith_tests.mncs
+bin/mncs-stdlib manifest
 ```
 
-See [docs/native-bootstrap.md](docs/native-bootstrap.md) and [evidence/gen10-native-stdlib-convergence-20261226.json](evidence/gen10-native-stdlib-convergence-20261226.json) for Gen-10 pure-MNCS convergence details.
+```bash
+bin/mncs-stdlib verify-bundle
+```
 
 Declared capabilities (declarations do not establish execution health):
 
@@ -40,65 +42,13 @@ mncs-stdlib (this repo)  reusable MNCS facilities: core types, collections,
 MNCS programs
 ```
 
-## Finding reusable code during conversion
+## Finding reusable code
 
-Search functions, records and enums before porting helpers. A batch
-reads and verifies each selected file once. Results include the module,
-declared profile, source location and declaration header.
-
-```bash
-python3 tools/stdlib_info.py --json symbols parse_u64 append_span feed
-python3 tools/stdlib_info.py symbols "json put" --match words --namespace std
-python3 tools/stdlib_info.py symbols pasre_u64 --match fuzzy
-python3 tools/stdlib_info.py symbols Byte --kind record --match prefix
-python3 tools/stdlib_info.py symbols "" --signature "result: ByteWriter" --max-profile 0.14
-```
-
-* The default is case-insensitive function name search with exact names
-  first. Use `--match exact` or `--match prefix` for stricter matching.
-  `words` requires every fragment in the name or module and prefers name
-  matches. `fuzzy` allows one insertion, deletion, substitution or adjacent
-  swap in the whole name.
-* Choose `--kind fn|record|enum|all`. Use `--module mncs.std.byte_writer.v1`
-  to restrict the query to one module. The profile filter checks transitive
-  imports in the manifest. Backend support is a separate question.
-* Supply up to 32 terms. Quote a multiword query. Single-query JSON stays
-  a page object. Batches return an ordered array of pages with their terms.
-  Each page defaults to 25 results. Use `--limit` and `--offset` to page.
-  A digest mismatch stops the batch before any results are printed.
-
-For byte-oriented applications, [the native consumer](examples/source/byte-utilities.mncs)
-shows how to read a field, parse a checked integer and emit normalized
-output. See the [input and output contracts](library/README.md#byte-oriented-applications)
-for empty fields, line endings, overflow and publication rules.
-For literal search across pages, see [choosing a byte search](library/README.md#choosing-a-byte-search).
-
-### Measuring search costs
-
-Run `python3 scripts/benchmark_search.py` for checked research-bytecode
-step counts and median timings of eight separate CLI lookups versus one
-batch. The script compares answers before reporting timings. Use
-`--library /path/to/another/library --repeats 0` to run the native
-workload against a different source tree with the same Language binary.
-CLI timings always refer to the current checkout.
-
-The [native benchmark](examples/source/search-cost.mncs) compares revisions
-with the same Language binary. The current column uses the bounded-view
-fixes linked from [STDLIB-P-005](pressures/STDLIB-P-005-view-literal.md)
-and [STDLIB-P-006](pressures/STDLIB-P-006-generic-range.md). The cursor
-and decimal parser now traverse the live slice directly, removing a
-1,024-byte auxiliary sequence from each function. Step counts apply to
-these inputs on research bytecode. Wall time depends on the machine,
-and unresolved proof obligations remain `UNKNOWN`.
-
-| Workload | `f0ddbb4` | `093c32b` | Current steps |
-| --- | ---: | ---: | ---: |
-| Find the first four-byte literal at the start of 64 bytes | 7,115 | 1,626 | 1,626 |
-| Find it at the last possible position | 7,115 | 2,406 | 2,406 |
-| Miss in 64 identical bytes | 7,115 | 2,357 | 2,357 |
-| Read a field starting at byte 1,018 of 1,024 | 15,382 | 112 | 103 |
-| Parse the last six decimal digits of 1,024 bytes | 34,970 | 345 | 335 |
-| Parse all three digits of a short input | 193 | 189 | 182 |
+Read the [module catalog](library/README.md) or run `bin/mncs-stdlib manifest`
+to list module names, profiles, SHA-256 digests and direct imports.
+Use `bin/mncs-stdlib compatible 0.19` to compare a profile limit with the
+published maximum. The command returns a JSON boolean named `compatible`.
+Run `check` separately to confirm that the installed files match the pin.
 
 ## Layout
 
@@ -111,8 +61,7 @@ stdlib-manifest.json  generated compatibility manifest: bundle identity,
                     required source profiles, per-module digests
 examples/           stdlib-owned fixtures, consumer witnesses, and
                     execution corpora (library contracts in executable form)
-scripts/            deterministic corpus generators and search benchmark
-tools/              manifest/info tooling (stdlib_info.py, gen_manifest.py)
+tools/              native catalog and corpus verification
 tests/              integrity, freshness, compatibility, and toolchain tests
 docs/               architecture, compatibility, contributor, integration docs
 rfcs/               design records (RFC 0001 records the extraction itself)
@@ -125,7 +74,7 @@ mncs-forge.toml     Forge workspace binding (declared workflows)
 ## What this repository owns
 
 - Every `mncs.*` library module under `library/` and its executable
-  contracts (corpora + generators under `examples/` and `scripts/`).
+  contracts (corpora under `examples/` with pins in `tests/`).
 - The stdlib bundle pin (`dist/stdlib-bundle.json`) and the compatibility
   manifest (`stdlib-manifest.json`): what the library is, what profile it
   needs, and how to verify it byte-for-byte.
@@ -182,7 +131,7 @@ workspace scope and discovers provider contracts from
 `family-semantic-contracts-v1.json` and `.mncs/project.json`:
 
 - `mncs.stdlib-manifest/1` — callable index/compatibility queries
-  (`tools/stdlib_info.py`).
+  (`bin/mncs-stdlib manifest`).
 - `mncs.stdlib-tests/*` — manifest test bindings (integrity suite).
 - `adapter_library_paths: ["library"]` — this repo contributes its
   library root to MNCS resolution wherever the session invokes through
@@ -191,29 +140,44 @@ workspace scope and discovers provider contracts from
 No guessed paths: consumers ask the manifest where the library root and
 bundle are. See `docs/environment.md`.
 
-## Build / test / validate
+## Build and verify
 
-Prerequisites: Python 3 (integrity suite) and, for toolchain tests, an
-`mncs` binary from `mncs-language` (`MNCS_BIN`, else the sibling
-`../mncs-language/target/{release,debug}/mncs`).
+Run from the repository root with `mncs-gen10` on PATH. For non-sibling
+checkouts set `MNCS_TEST_ROOT`, `MNCS_VM_ROOT` and `MNCS_PLATFORM_ROOT`
+to their checkout roots. The [workflow](.github/workflows/ci.yml) pins
+the exact consumer and compiler revisions. On Windows invoke the suites
+with `mncs.exe run-launcher bin/mncs-stdlib test-hex-arith` and the other
+suite names below.
 
 ```bash
-# Integrity: manifest/bundle/module/regen checks (no toolchain needed)
-python3 -m pytest tests/ -k "not toolchain" -q
-
-# Full suite including toolchain compilation of every module
-python3 -m pytest tests/ -q
-
-# Regenerate distribution artifacts after a library edit
-./tools/regen.sh          # dist/stdlib-bundle.json + stdlib-manifest.json
-python3 tools/gen_manifest.py --check   # verify manifest matches bundle
+export MNCS_BIN="$(realpath "$(command -v mncs-gen10)")"
+export MNCS_COMPILER_GRANT="compiler=$MNCS_BIN"
+export MNCS_LIBRARY_PATH="$PWD/library"
+bin/mncs-stdlib check
+bin/mncs-stdlib corpora
+bin/mncs-stdlib test-core-std-vectors
+bin/mncs-stdlib test-hex-arith
+bin/mncs-stdlib test-manifest-symbol
+bin/mncs-stdlib test-consumer-qualification
 ```
 
-`MNCS_STDLIB_ROOT` may point at this checkout explicitly; tooling also
-accepts the repo by direct path. The toolchain discovers the stdlib root
-as `MNCS_STDLIB_ROOT`, else the `mncs-stdlib` sibling of the language
-checkout backing the `mncs` binary, else nothing (explicit
-`MNCS_LIBRARY_PATH` roots always apply).
+After a source edit run `bin/mncs-stdlib regen unrecorded` and rerun
+the checks. Supply a known source revision instead of `unrecorded` when
+building from a committed snapshot. Review both generated files together.
+The manifest records the bundle identity independently of the revision.
+The check writes a temporary comparison bundle under `.mncs/`.
+
+The native catalog accepts up to 128 modules, each with up to 16 direct
+imports. Put one unindented import per line before the first declaration
+within the first 4096 bytes. Headers use LF or CRLF and lines shorter
+than 1024 bytes. The checker resolves the graph and rejects cycles,
+unknown dependencies and invalid namespace crossings.
+
+The 98 execution fixtures are frozen. The corpora command compares the
+directory inventory and every file digest against [reviewed pins](tests/corpora.json).
+It does not regenerate the inputs or execute their cases. The original
+generators remain in history at `00c25a6`. Review independent expectations
+before changing a fixture or its digest.
 
 ## Compatibility
 
@@ -230,7 +194,7 @@ compiler supports profiles ≤ max
 stdlib requires profiles ≤ requires_profile.max
 ```
 
-`tools/stdlib_info.py compatible --max-profile 0.19` answers the
+`bin/mncs-stdlib compatible 0.19` answers the
 composition question machine-readably. See `docs/compatibility.md`.
 
 ## Adding a library facility

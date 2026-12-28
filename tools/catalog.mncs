@@ -1,0 +1,236 @@
+mncs 0.19;
+module stdlib.catalog;
+use mncs.std.application.v1 as app;
+
+use mncs.std.byte_cursor.v1 as cursor;
+use mncs.std.decimal.v1 as dec;
+use mncs.std.process.v1 as proc;
+record Source {name:[byte; up_to 256],path:[byte; up_to 256],profile:[byte; up_to 64],content_sha256:[byte; up_to 64],text:[byte; up_to 4096]}
+record Bundle {bundle_identity:[byte; up_to 256],source_commit:[byte; up_to 64],modules:[Source; up_to 128]}
+fn read_bundle(path:[byte; up_to 1024]) -> (result:Bundle)
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    return structured_project(path,[109,110,99,115,46,115,116,100,108,105,98,45,98,117,110,100,108,101,47,49],[123,34,109,111,100,117,108,101,115,46,42,46,116,101,120,116,34,58,123,34,116,101,120,116,95,112,114,101,102,105,120,34,58,52,48,57,54,125,125]);
+}
+
+record Entry { content_sha256:[byte; up_to 64], imports:[[byte; up_to 64]; up_to 16], name:[byte; up_to 256], path:[byte; up_to 256], profile:[byte; up_to 64] }
+record Range { min:[byte; up_to 64],max:[byte; up_to 64] }
+record Catalog {
+    schema_version:[byte; up_to 64],repository:[byte; up_to 64],bundle_identity:[byte; up_to 256],bundle_path:[byte; up_to 256],
+    library_path:[byte; up_to 64],module_count:u64,source_commit:[byte; up_to 64],requires_profile:Range,
+    modules:[Entry; up_to 128]
+}
+record Imports { names:[[byte; up_to 64];16], count:u64, done:bool, ok:bool }
+record Shift {names:[[byte; up_to 64];16], pending:[byte; up_to 64]}
+record Scan { pos:u64,state:Imports }
+fn insert(s:Imports,item:[byte; up_to 64]) -> (result:Imports) {
+    if item.len == 0 || s.count == 16 { return Imports { ..s,ok:false }; }
+    iterate i up_to 16 carrying q:Shift = Shift {names:s.names,pending:item} {
+        let names:[[byte; up_to 64];16] = q.names;
+        let pending:[byte; up_to 64] = q.pending;
+        if i == s.count { return Imports { ..s,names:replace(names,i,pending),count:i+1 }; }
+        let old:[byte; up_to 64] = names[i];
+        let order:cursor.SpanOrder = cursor.compare<64>(pending,0,pending.len,old,0,old.len);
+        if order.equal { return s; }
+        next q = Shift {names: select(order.less,replace(names,i,pending),names),pending:select(order.less,old,pending) };
+    }
+    return Imports { ..s,ok:false };
+}
+// Imports are in the header before the first declaration. Reject a truncated header.
+fn imports(text:[byte; up_to 4096]) -> (result:Imports) {
+    let empty:[byte; up_to 64] = [];
+    let initial:Imports = Imports { names:[empty;16], count:0, done:false, ok:true };
+    iterate i up_to 1024 carrying p:Scan = Scan {pos:0,state:initial} {
+        let pos:u64 = p.pos;
+        let state:Imports = p.state;
+        if pos >= text.len || !state.ok { return state; }
+        let length:u64 = select(text.len-pos < 1024,text.len-pos,1024);
+        let zero:[byte;1024] = [0;1024];
+        let data:[byte;1024] = copy_span(zero,0,text,pos,length);
+        let span:cursor.ByteSpan = cursor.line<1024>(data[0..length],0);
+        if !span.terminated { return state; }
+        let line:[byte; up_to 1024] = data[0..span.end];
+        if (line.len >= 3 && data[0..3] == [102,110,32]) || (line.len >= 5 && data[0..5] == [101,110,117,109,32])
+            || (line.len >= 7 && data[0..7] == [114,101,99,111,114,100,32]) { return Imports { ..state,done:true }; }
+        next p = Scan {state:parse_line(state,line),pos:pos+span.next_offset};
+    }
+    return initial;
+}
+fn parse_line(state:Imports,line:[byte; up_to 1024]) -> (result:Imports) {
+    if line.len < 5 { return state; }
+    if line[0..4] != [117,115,101,32] { return state; }
+    let space:cursor.ByteSpan = cursor.field<1024>(line,4,32);
+    let semi:cursor.ByteSpan = cursor.field<1024>(line,4,59);
+    let end:u64 = select(space.end < semi.end,space.end,semi.end);
+    if !semi.terminated || end <= 4 || end > 68 { return Imports { ..state,ok:false }; }
+    let pad:[byte;64] = [0;64];
+    let buf:[byte;64] = copy_span(pad,0,line,4,end-4);
+    return insert(state,buf[0..end-4]);
+}
+fn minor(profile:[byte; up_to 64]) -> (result:u64) {
+    if profile.len < 3 { return 0; }
+    if profile[0..2] != [48,46] { return 0; }
+    let parsed:dec.DecimalState = dec.parse_u64<64>(profile[2..profile.len]);
+    if !dec.accepted(parsed) { return 0; }
+    return parsed.value;
+}
+record Build { rows:[Entry;128],low:[byte; up_to 64],high:[byte; up_to 64] }
+fn build(b:Bundle) -> (result:Catalog) {
+    let invalid:Catalog = Catalog { schema_version:[109,110,99,115,46,115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,47,49],repository:[109,110,99,115,45,115,116,100,108,105,98],
+        bundle_identity:b.bundle_identity,bundle_path:[100,105,115,116,47,115,116,100,108,105,98,45,98,117,110,100,108,101,46,106,115,111,110],library_path:[108,105,98,114,97,114,121],
+        module_count:0,source_commit:b.source_commit,requires_profile:Range {min:[],max:[]},modules:[] };
+    if b.modules.len == 0 { return invalid; }
+    let blank:Entry = Entry { content_sha256:[],imports:[],name:[],path:[],profile:[] };
+    iterate i over b.modules carrying q:Build = Build {rows:[blank;128],low:b.modules[0].profile,high:b.modules[0].profile} {
+        let m:Source = b.modules[i];
+        let deps:Imports = imports(m.text);
+        let v:u64 = minor(m.profile);
+        if v == 0 || !deps.ok || !deps.done { return invalid; }
+        let item:Entry = Entry { content_sha256:m.content_sha256,imports:deps.names[0..deps.count],name:m.name,path:m.path,profile:m.profile };
+        next q = Build {rows:replace(q.rows,i,item),low:select(v < minor(q.low),m.profile,q.low),high:select(v > minor(q.high),m.profile,q.high)};
+    }
+    return Catalog { ..invalid, module_count:b.modules.len,modules:q.rows[0..b.modules.len],requires_profile:Range {min:q.low,max:q.high} };
+}
+// Resolve dependencies in successive passes. Missing edges, forbidden layer
+// crossings and cycles prevent closure.
+fn layer(name:[byte; up_to 256]) -> (result:u64) {
+    if name.len < 10 { return 0; }
+    if name[0..10] == [109,110,99,115,46,99,111,114,101,46] { return 1; }
+    if name[0..9] == [109,110,99,115,46,115,116,100,46] { return 2; }
+    if name[0..9] == [109,110,99,115,46,106,105,116,46] { return 3; }
+    if name.len >= 12 { if name[0..12] == [109,110,99,115,46,102,97,109,105,108,121,46] { return 4; } }
+    return 0;
+}
+fn find(rows:[Entry; up_to 128],dep:[byte; up_to 64]) -> (result:u64) {
+    let wide:[byte; up_to 256] = dep;
+    iterate i over rows carrying at:u64 = 128 {
+        if rows[i].name == wide { return i; }
+        next at = at;
+    }
+    return at;
+}
+fn ready(rows:[Entry; up_to 128],item:Entry,done:[bool;128]) -> (result:bool) {
+    let from:u64 = layer(item.name);
+    if from == 0 { return false; }
+    iterate i over item.imports carrying good:bool = true {
+        let j:u64 = find(rows,item.imports[i]);
+        if j >= rows.len { return false; }
+        let dest:u64 = layer(rows[j].name);
+        if !done[j] || !(dest == 1 || (from == dest && (from == 2 || from == 3))) { return false; }
+        next good = good;
+    }
+    return good;
+}
+record Closure { flags:[bool;128], count:u64 }
+fn advance(rows:[Entry; up_to 128],start:Closure) -> (result:Closure) {
+    iterate i over rows carrying state:Closure = start {
+        next state = mark(rows,i,state);
+    }
+    return state;
+}
+fn mark(rows:[Entry; up_to 128],i:u64,state:Closure) -> (result:Closure) {
+    if state.flags[i] { return state; }
+    if !ready(rows,rows[i],state.flags) { return state; }
+    return Closure {flags:replace(state.flags,i,true),count:state.count+1};
+}
+fn closed(c:Catalog) -> (result:bool) {
+    if c.module_count == 0 { return false; }
+    iterate i up_to 128 carrying state:Closure = Closure {flags:[false;128],count:0} {
+        let after:Closure = advance(c.modules,state);
+        if after.count == c.module_count { return true; }
+        if after.count == state.count { return false; }
+        next state = after;
+    }
+    return false;
+}
+fn invoke(ctx:ApplicationContext,args:[[byte; up_to 1024]; up_to 256]) -> (result:ProcessCapture)
+    capability compiler
+    effect process_run authorized_by compiler
+{
+    let request:ProcessRequest = ProcessRequest {
+        program:ctx.argv[0],current_dir:ctx.current_dir,argv:args,argv_count:args.len,
+        environment:[],environment_count:0,resources:ProcessResourceEnvelope {
+            memory_high_bytes:0,memory_max_bytes:0,swap_max_bytes:0,has_swap_max:false,process_max:0 },
+        stdin:[],stdin_chunks:[],stdin_chunk_count:0,stdout_limit:4194304,stderr_limit:4096,deadline_ms:300000
+    };
+    return process_run(request);
+}
+fn ran(r:ProcessCapture) -> (result:bool) {
+    return r.has_exit_code && r.exit_code == 0 && !r.timed_out && !r.stderr_truncated && !r.stdout_truncated;
+}
+fn matches(a:Bundle,b:Bundle) -> (result:bool) {
+    if a.bundle_identity != b.bundle_identity || a.modules.len != b.modules.len { return false; }
+    iterate i over a.modules carrying same:bool = true {
+        let left:Source = a.modules[i];
+        let right:Source = b.modules[i];
+        if left.name != right.name || left.path != right.path || left.profile != right.profile
+            || left.content_sha256 != right.content_sha256 { return false; }
+        next same = same;
+    }
+    return same;
+}
+fn main(ctx:ApplicationContext) -> (result:ApplicationExit)
+    capability compiler
+    effect process_run authorized_by compiler
+    effect structured_digest authorized_by records
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    if ctx.argv_count < 2 { return app.failure([109,105,115,115,105,110,103,32,99,111,109,109,97,110,100],2); }
+    let regen:bool = ctx.argv[1] == [114,101,103,101,110];
+    let path:[byte; up_to 1024] = [100,105,115,116,47,115,116,100,108,105,98,45,98,117,110,100,108,101,46,106,115,111,110];
+    let mp:[byte; up_to 1024] = [115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,46,106,115,111,110];
+    let schema:[byte; up_to 64] = [109,110,99,115,46,115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,47,49];
+    if regen {
+        if ctx.argv_count != 3 { return app.failure([114,101,103,101,110,32,114,101,113,117,105,114,101,115,32,115,111,117,114,99,101,32,99,111,109,109,105,116],2); }
+        let generated:ProcessCapture = invoke(ctx,[[98,117,110,100,108,101],[103,101,110,101,114,97,116,101],[45,45,108,105,98,114,97,114,121],[108,105,98,114,97,114,121],[45,45,111,117,116,112,117,116],path,[45,45,99,111,109,109,105,116],ctx.argv[2]]);
+        if !ran(generated) { return app.failure([103,101,110,101,114,97,116,105,111,110,32,102,97,105,108,101,100],1); }
+    }
+    let verified:ProcessCapture = invoke(ctx,[[98,117,110,100,108,101],[118,101,114,105,102,121],path]);
+    if !ran(verified) { return app.failure([98,117,110,100,108,101,32,118,101,114,105,102,105,99,97,116,105,111,110,32,102,97,105,108,101,100],1); }
+    let b:Bundle = read_bundle(path);
+    let c:Catalog = build(b);
+    if !closed(c) { return app.failure([105,110,118,97,108,105,100,32,104,101,97,100,101,114,115,44,32,100,101,112,101,110,100,101,110,99,105,101,115,32,111,114,32,108,97,121,101,114,105,110,103],1); }
+    if regen {
+        let ok:u64 = structured_write(mp,schema,c);
+        if ok == 0 { return app.failure([109,97,110,105,102,101,115,116,32,119,114,105,116,101,32,102,97,105,108,101,100],1); }
+    }
+    let actual:Catalog = structured_read(mp,schema);
+    if structured_digest(actual) != structured_digest(c) { return app.failure([109,97,110,105,102,101,115,116,32,109,105,115,109,97,116,99,104],1); }
+    let fresh:[byte; up_to 1024] = [46,109,110,99,115,47,115,116,100,108,105,98,45,99,104,101,99,107,46,106,115,111,110];
+    let generated:ProcessCapture = invoke(ctx,[[98,117,110,100,108,101],[103,101,110,101,114,97,116,101],[45,45,108,105,98,114,97,114,121],[108,105,98,114,97,114,121],[45,45,111,117,116,112,117,116],fresh,[45,45,99,111,109,109,105,116],b.source_commit]);
+    if !ran(generated) { return app.failure([99,97,110,110,111,116,32,114,101,98,117,105,108,100,32,98,117,110,100,108,101],1); }
+    let rebuilt:Bundle = read_bundle(fresh);
+    if !matches(rebuilt,b) { return app.failure([98,117,110,100,108,101,32,100,105,102,102,101,114,115,32,102,114,111,109,32,108,105,98,114,97,114,121],1); }
+    return app.success(c.bundle_identity);
+}
+// A read-only catalog path for discovery. The check command verifies freshness.
+record PagedApplicationExit { stdout:[[byte; up_to 4096]; up_to 1024],stderr:[byte; up_to 1024],exit_code:i64 }
+record Compatibility { compatible:bool,requires_profile:Range,bundle_identity:[byte; up_to 256] }
+fn inspect(ctx:ApplicationContext) -> (result:PagedApplicationExit)
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+{
+    let c:Catalog = structured_read([115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,46,106,115,111,110],[109,110,99,115,46,115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,47,49]);
+    if ctx.argv_count == 0 {
+        return PagedApplicationExit { stdout:structured_encode(c),stderr:[],exit_code:0 };
+    }
+    if ctx.argv_count != 2 || ctx.argv[0] != [45,45,109,97,120,45,112,114,111,102,105,108,101] {
+        return PagedApplicationExit { stdout:[],stderr:[101,120,112,101,99,116,101,100,32,45,45,109,97,120,45,112,114,111,102,105,108,101,32,48,46,78],exit_code:2 };
+    }
+    let arg:[byte; up_to 1024] = ctx.argv[1];
+    if arg.len > 64 { return PagedApplicationExit {stdout:[],stderr:[105,110,118,97,108,105,100,32,112,114,111,102,105,108,101],exit_code:2}; }
+    let pad:[byte;64] = [0;64];
+    let buf:[byte;64] = copy_span(pad,0,arg,0,arg.len);
+    let limit:u64 = minor(buf[0..arg.len]);
+    let required:u64 = minor(c.requires_profile.max);
+    if limit == 0 || required == 0 { return PagedApplicationExit {stdout:[],stderr:[105,110,118,97,108,105,100,32,112,114,111,102,105,108,101],exit_code:2}; }
+    let status:Compatibility = Compatibility { compatible:required <= limit,requires_profile:c.requires_profile,bundle_identity:c.bundle_identity };
+    return PagedApplicationExit {stdout:structured_encode(status),stderr:[],exit_code:0};
+}

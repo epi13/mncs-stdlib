@@ -1,6 +1,6 @@
 # MNCS standard library — module catalog
 
-This tree is the library itself: 72 MNCS modules, semantically
+This tree is the library itself: 75 MNCS modules, semantically
 authoritative at the MNCS level. Consumers bind to these modules by
 identity and bounded agreement, never by re-implementing the same
 helpers ad hoc.
@@ -69,11 +69,13 @@ form of this table.
 | `std/byte_writer.mncs` | `mncs.std.byte_writer.v1` | 0.14 | Atomic byte and integer appends for application output. |
 | `std/decimal.mncs` | `mncs.std.decimal.v1` | 0.13 | Incremental checked unsigned decimal parsing. |
 | `std/channel.mncs` | `mncs.std.channel.v1` | 0.13 | mncs.std.channel — deterministic bounded-channel contracts. |
+| `std/checked_arith.mncs` | `mncs.std.checked_arith.v1` | 0.19 | Checked and saturating integer arithmetic. |
 | `std/chunk.mncs` | `mncs.std.chunk.v1` | 0.13 | mncs.std.chunk — bounded chunk cursors with cross-chunk span identities. |
 | `std/clock.mncs` | `mncs.std.clock.v1` | 0.10 | mncs.std.clock — relational wall-clock comparisons over u64 epoch milliseconds (HARNESS-PRESSURE-005). |
 | `std/encoding.mncs` | `mncs.std.encoding.v1` | 0.13 | mncs.std.encoding — canonical big-endian byte encodings for scalar values. |
 | `std/fixed.mncs` | `mncs.std.fixed.v1` | 0.6 | mncs.std.fixed — blessed milli-scale decimal scores. |
 | `std/fnv1a.mncs` | `mncs.std.fnv1a.v1` | 0.13 | mncs.std.fnv1a — bounded, generic FNV-1a byte folding. |
+| `std/hex.mncs` | `mncs.std.hex.v1` | 0.19 | Hexadecimal decoding and digest formatting. |
 | `std/json.mncs` | `mncs.std.json.v1` | 0.13 | mncs.std.json — bounded JSON recognition. |
 | `std/json_cursor.mncs` | `mncs.std.json_cursor.v1` | 0.10 | Bounded token spans plus strict streaming validation that reuses UTF-8 and escape checks. |
 | `std/json_emit.mncs` | `mncs.std.json_emit.v1` | 0.13 | mncs.std.json_emit — bounded canonical JSON emission. |
@@ -82,6 +84,7 @@ form of this table.
 | `std/relation_graph.mncs` | `mncs.std.relation_graph.v1` | 0.13 | Bounded graph traversal, transpose and join. |
 | `std/json_projection.mncs` | `mncs.std.json_projection.v1` | 0.13 | mncs.std.json.projection — bounded raw key/value projections. |
 | `std/json_stream.mncs` | `mncs.std.json_stream.v1` | 0.13 | mncs.std.json_stream — scalar structural JSON stream state. |
+| `std/manifest.mncs` | `mncs.std.manifest.v1` | 0.19 | Digest, profile and symbol matching contracts. |
 | `std/platform.mncs` | `mncs.std.platform.v1` | 0.6 | mncs.std.platform — portable finite-domain platform vocabulary. |
 | `std/process.mncs` | `mncs.std.process.v1` | 0.19 | mncs.std.process — the reusable typed explicit-argv process effect with bounded multi-chunk stdin and opt-in paged output. |
 | `std/relation.mncs` | `mncs.std.relation.v1` | 0.13 | mncs.std.relation — bounded deterministic edge sets with transitive closure. |
@@ -263,8 +266,8 @@ nonzero counts. Empty patterns and position overflow invalidate the stream.
 For example, searching for `aba` across `zab` and `aba` finds offsets 1
 and 3. See the [executable example](../examples/source/byte-search.mncs).
 
-Run the byte contracts on both backends with a configured Language binary.
+Run the native byte contract with Gen-10.
 
 ```bash
-python3 -m pytest tests/test_toolchain.py -k byte_utility -q
+bin/mncs-stdlib test-core-std-vectors
 ```

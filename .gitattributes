@@ -1,0 +1,3 @@
+bin/mncs-stdlib text eol=lf
+*.mncs text eol=lf
+*.json text eol=lf

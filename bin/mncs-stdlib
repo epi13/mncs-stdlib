@@ -1,0 +1,251 @@
+#!/usr/bin/env -S mncs-gen10 run-launcher
+{
+  "schema_version": "mncs.launcher/1",
+  "descriptor": "../tools/launcher.json",
+  "step_budget": 2000000,
+  "inspect_arguments": 1,
+  "routes": {
+    "check": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../tools/verify.json"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--step-budget",
+        "128000000",
+        "--grant-structured",
+        "records",
+        "--grant-process",
+        {
+          "relative": "unset",
+          "override_env": "MNCS_COMPILER_GRANT"
+        },
+        "--",
+        {
+          "relative": "unset",
+          "override_env": "MNCS_BIN"
+        },
+        "check"
+      ]
+    },
+    "regen": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../tools/verify.json"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--step-budget",
+        "128000000",
+        "--grant-structured",
+        "records",
+        "--grant-process",
+        {
+          "relative": "unset",
+          "override_env": "MNCS_COMPILER_GRANT"
+        },
+        "--",
+        {
+          "relative": "unset",
+          "override_env": "MNCS_BIN"
+        },
+        "regen"
+      ]
+    },
+    "corpora": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../tools/corpora.json"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--step-budget",
+        "128000000",
+        "--grant-structured",
+        "records",
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--grant-fs",
+        "journal=examples/execution"
+      ]
+    },
+    "verify-bundle": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "bundle",
+        "verify",
+        {
+          "relative": "../dist/stdlib-bundle.json"
+        }
+      ]
+    },
+    "test-consumer-qualification": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/consumer_qualification_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-vm",
+          "root_env": "MNCS_VM_ROOT",
+          "suffix": "src"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-platform",
+          "root_env": "MNCS_PLATFORM_ROOT",
+          "suffix": "src"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-core-std-vectors": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/core_std_vectors_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-hex-arith": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/hex_arith_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "test-manifest-symbol": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "test",
+        {
+          "relative": "../tests/native/manifest_symbol_tests.mncs"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--library",
+        {
+          "relative": "../../mncs-test",
+          "root_env": "MNCS_TEST_ROOT",
+          "suffix": "native"
+        },
+        "--step-budget",
+        "20000000",
+        "--format",
+        "json"
+      ]
+    },
+    "manifest": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../tools/inspect.json"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--grant-structured",
+        "records",
+        "--step-budget",
+        "128000000",
+        "--"
+      ]
+    },
+    "compatible": {
+      "program": "@self",
+      "skip": 1,
+      "prefix": [
+        "run-app",
+        {
+          "relative": "../tools/inspect.json"
+        },
+        "--library",
+        {
+          "relative": "../library"
+        },
+        "--grant-structured",
+        "records",
+        "--step-budget",
+        "128000000",
+        "--",
+        "--max-profile"
+      ]
+    }
+  }
+}

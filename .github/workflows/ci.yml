@@ -1,0 +1,83 @@
+name: Native Stdlib
+on:
+  push:
+    branches: [main, 'native/phase1-stdlib-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      MNCS_LIBRARY_PATH: ${{ github.workspace }}/stdlib/library
+      MNCS_TEST_ROOT: ${{ github.workspace }}/mncs-test
+      MNCS_VM_ROOT: ${{ github.workspace }}/mncs-vm
+      MNCS_PLATFORM_ROOT: ${{ github.workspace }}/mncs-platform
+      MNCS_NATIVE_APPLICATION_CACHE_DIR: ${{ github.workspace }}/compiler-cache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: stdlib
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: epi13/mncs-language
+          ref: f06513c35583ab74258b360ca4a903d9b487f14f
+          path: bootstrap
+          persist-credentials: false
+      - name: Extract only the pinned native dependencies
+        shell: bash
+        run: |
+          git init mncs-test
+          git -C mncs-test fetch --depth=1 https://github.com/epi13/mncs-test.git 312bb983067d60b160424fe5397e9a53b917dad5
+          git -C mncs-test archive FETCH_HEAD native/mncs/test/{assertions,suite}.mncs | tar -x -C mncs-test
+          git init mncs-vm
+          git -C mncs-vm fetch --depth=1 https://github.com/epi13/mncs-vm.git 59576e96a429eb72c22f4c20f9f0058870c08036
+          git -C mncs-vm archive FETCH_HEAD src/vm/dag.mncs | tar -x -C mncs-vm
+          git init mncs-platform
+          git -C mncs-platform fetch --depth=1 https://github.com/epi13/mncs-platform.git 2efeea4a6610c09ddf1c5c93774f2eb1ed7af790
+          git -C mncs-platform archive FETCH_HEAD src/platform/identity.mncs | tar -x -C mncs-platform
+      - name: Build Gen-10
+        working-directory: bootstrap
+        run: cargo build --release --locked -p mncs-cli
+      - name: Run native suites and check profile compatibility
+        working-directory: stdlib
+        shell: bash
+        run: |
+          cli=../bootstrap/target/release/mncs
+          mkdir -p target
+          for suite in hex-arith manifest-symbol core-std-vectors consumer-qualification; do
+            "$cli" run-launcher bin/mncs-stdlib "test-$suite" > "target/$suite.json"
+          done
+          jq -se 'length == 4 and (map(.summary.passed) | add) == 7 and all(.[];
+            .verdict == "PASS" and .summary.passed == .selection.available_test_count
+            and .execution.fallback == false and .execution.host_subprocesses == 0)' target/*.json
+          "$cli" run-launcher bin/mncs-stdlib verify-bundle
+          "$cli" run-launcher bin/mncs-stdlib compatible 0.18 | jq -e '.compatible == false'
+          "$cli" run-launcher bin/mncs-stdlib compatible 0.19 | jq -e '.compatible == true'
+      - name: Verify module dependencies, regenerate both pins and check frozen corpora
+        if: runner.os == 'Linux'
+        working-directory: stdlib
+        shell: bash
+        run: |
+          export MNCS_BIN="$(realpath ../bootstrap/target/release/mncs)"
+          export MNCS_COMPILER_GRANT="compiler=$MNCS_BIN"
+          ln -s mncs ../bootstrap/target/release/mncs-gen10
+          export PATH="$(dirname "$MNCS_BIN"):$PATH"
+          bin/mncs-stdlib check
+          bin/mncs-stdlib manifest | jq -e '.module_count == (.modules | length)'
+          bin/mncs-stdlib regen "$(jq -r .source_commit stdlib-manifest.json)"
+          git diff --exit-code -- dist/stdlib-bundle.json stdlib-manifest.json
+          bin/mncs-stdlib corpora
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: stdlib-${{ matrix.os }}
+          path: stdlib/target/*.json
+          if-no-files-found: error

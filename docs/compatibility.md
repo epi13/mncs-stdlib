@@ -17,7 +17,7 @@ composition verdict        requires_profile.max ≤ toolchain max, and the
 ## The manifest
 
 `stdlib-manifest.json` (schema `mncs.stdlib-manifest/1`) is generated
-from the bundle pin by `tools/gen_manifest.py`:
+from the bundle pin by `tools/catalog.mncs`:
 
 - `bundle_identity`: `mncs:stdlib-bundle:{hex}` over sorted
   `(name, content_sha256)` pairs — the pin names content, never a
@@ -28,17 +28,8 @@ from the bundle pin by `tools/gen_manifest.py`:
   `content_sha256` per module;
 - `source`: repository + commit the manifest was generated from.
 
-`tools/gen_manifest.py --check` fails closed on any drift between the
-manifest, the bundle, and the working tree. The integrity suite runs
-this check without a toolchain installed.
-
-## Answering "can these compose?"
-
-```bash
-python3 tools/stdlib_info.py --json compatible --max-profile 0.19
-# {"compatible": true, "requires_profile": {"min": "0.5", "max": "0.19"},
-#  "bundle_identity": "mncs:stdlib-bundle:...", "reason": "..."}
-```
+Run `bin/mncs-stdlib check` to compare the bundle, manifest and tree.
+Use `bin/mncs-stdlib compatible 0.19` for a machine-readable profile check.
 
 Rules:
 

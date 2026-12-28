@@ -5,6 +5,7 @@ module mncs.stdlib.tests.consumer_qualification;
 use mncs.test.assertions;
 use mncs.test.suite;
 use mncs.std.hex.v1 as hex;
+use mncs.std.sha256.v1 as sha;
 use mncs.std.checked_arith.v1 as arith;
 use mncs.vm.dag.v1 as vm_dag;
 use mncs.platform.identity.v1 as plat_id;
@@ -23,11 +24,12 @@ test stdlib_vm_and_platform_cross_qualification() -> (result: TestResult) {
         48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102
     ];
     let mid_fact: plat_id.MachineIdentityFact = plat_id.classify_machine_id(raw_mid, true, true);
+    let expected: [byte; 32] = hex.encode_fingerprint_32(sha.digest_standard(raw_mid));
     let kib_r: arith.CheckedU64 = arith.checked_kib_to_bytes(524288);
 
     return from_assertion(equals_bool(
         true,
-        fmt_agree && mid_fact.status == 0 && mid_fact.value_len == 32
+        fmt_agree && mid_fact.status == 0 && mid_fact.value_len == 32 && mid_fact.value[0..32] == expected[0..32]
             && kib_r.ok && kib_r.value == 536870912,
         40301
     ));

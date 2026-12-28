@@ -1,0 +1,62 @@
+mncs 0.19;
+module stdlib.corpora;
+use mncs.std.application.v1 as app;
+use mncs.test.identity_pages as ids;
+
+record Pin {name:[byte; up_to 64],digest:[byte; up_to 64]}
+record Inventory {files:[Pin; up_to 256]}
+fn read_page(index:u64,offset:u64,length:u64) -> (result:[byte; up_to 4096])
+    capability journal
+    effect fs_list authorized_by journal
+    effect fs_read authorized_by journal
+{
+    iterate j up_to 64 carrying data:[byte;4096] = [0;4096] {
+        let start:u64 = j*64;
+        if start >= length { return data[0..length]; }
+        let n:u64 = select(length-start < 64,length-start,64);
+        let chunk:[byte; up_to 64] = fs_read_bytes_at(index,offset+start,n);
+        if chunk.len != n { return []; }
+        next data = copy_span(data,start,chunk,0,n);
+    }
+    return data[0..length];
+}
+
+fn matches(i:u64,pin:Pin) -> (result:bool)
+    capability journal
+    effect fs_list authorized_by journal
+    effect fs_read authorized_by journal
+
+    capability records
+    effect sha256_digest authorized_by records
+{
+    if fs_entry_kind_at(i) != 0 || fs_entry_name_at(i) != pin.name { return false; }
+    let size:u64 = fs_entry_size_at(i);
+    if size == 0 || size > 4194304 { return false; }
+    iterate j up_to 1024 carrying stream:ids.Stream = ids.empty() {
+        let offset:u64 = j*4096;
+        if offset >= size { return ids.hex(sha256_pages(stream.parts[0..stream.count])) == pin.digest; }
+        let n:u64 = select(size-offset < 4096,size-offset,4096);
+        let part:[byte; up_to 4096] = read_page(i,offset,n);
+        if part.len != n { return false; }
+        next stream = ids.put(stream,part);
+    }
+    return ids.hex(sha256_pages(stream.parts[0..stream.count])) == pin.digest;
+}
+fn main(ctx:ApplicationContext) -> (result:ApplicationExit)
+    capability journal
+    effect fs_list authorized_by journal
+    effect fs_read authorized_by journal
+
+    capability records
+    effect structured_read authorized_by records
+    effect structured_write authorized_by records
+    effect sha256_digest authorized_by records
+{
+    let pins:Inventory = structured_read([116,101,115,116,115,47,99,111,114,112,111,114,97,46,106,115,111,110],[109,110,99,115,46,115,116,100,108,105,98,45,99,111,114,112,111,114,97,47,49]);
+    if pins.files.len == 0 || pins.files.len != fs_list_count() { return app.failure([99,111,114,112,117,115,32,99,111,117,110,116,32,109,105,115,109,97,116,99,104],1); }
+    iterate i over pins.files carrying ok:bool = true {
+        if !matches(i,pins.files[i]) { return app.failure(pins.files[i].name,1); }
+        next ok = ok;
+    }
+    return app.success([118,101,114,105,102,105,101,100,32,99,111,114,112,117,115,32,104,97,115,104,101,115]);
+}

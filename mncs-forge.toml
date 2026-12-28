@@ -1,5 +1,5 @@
 version = 1
-environment_allowlist = ["PATH", "LANG", "LC_ALL", "PYTHONPATH", "MNCS_BIN", "MNCS_STDLIB_ROOT"]
+environment_allowlist = ["PATH", "LANG", "LC_ALL", "MNCS_COMPILER_GRANT", "MNCS_TEST_ROOT", "MNCS_PLATFORM_ROOT", "MNCS_VM_ROOT", "MNCS_LIBRARY_PATH", "MNCS_BIN", "MNCS_STDLIB_ROOT"]
 
 [project]
 name = "MNCS standard library"
@@ -10,7 +10,7 @@ root = "."
 candidates = []
 generated = ["dist/stdlib-bundle.json", "stdlib-manifest.json"]
 contracts = ["ARCHITECTURE.md", "CONTRIBUTING.md", "stdlib-manifest.json"]
-references = ["library", "examples", "scripts", "tools", "tests", "docs", "rfcs", "pressures", "README.md", ".mncs/project.json", "family-semantic-contracts-v1.json"]
+references = ["library", "examples", "bin", "tools", "tests", "docs", "rfcs", "pressures", "README.md", ".mncs/project.json", "family-semantic-contracts-v1.json"]
 evaluators = []
 acceptance_policies = []
 development_evidence = ["build/forge-evidence"]
@@ -41,7 +41,7 @@ id = "mncs-stdlib-local"
 name = "MNCS stdlib local validation"
 identity = "mncs-stdlib-local-v1"
 version = "0.1"
-command = ["python3", "tools/stdlib_info.py", "manifest"]
+command = ["bin/mncs-stdlib", "manifest"]
 transport = "stdio-jsonl"
 required = true
 capabilities = ["inspection"]
@@ -53,7 +53,7 @@ limitations = ["operator-controlled local development evidence"]
 name = "stdlib-integrity"
 category = "inspection"
 mode = "development"
-command = ["python3", "-m", "pytest", "tests/", "-k", "not toolchain", "-q"]
+command = ["bin/mncs-stdlib", "check"]
 disclosure = "compact"
 subject = "project"
 
@@ -61,6 +61,6 @@ subject = "project"
 name = "stdlib-toolchain"
 category = "inspection"
 mode = "development"
-command = ["python3", "-m", "pytest", "tests/", "-q"]
+command = ["bin/mncs-stdlib", "test-consumer-qualification"]
 disclosure = "compact"
 subject = "project"

@@ -1,0 +1,14 @@
+{
+  "schema_version": "mncs.native-application/1",
+  "application_identity": "stdlib.catalog",
+  "source": "catalog.mncs",
+  "module": "stdlib.catalog",
+  "entry_function": "main",
+  "profile": "0.19",
+  "libraries": [],
+  "environment_keys": [],
+  "required_capabilities": [
+    "compiler",
+    "records"
+  ]
+}

@@ -16,9 +16,8 @@ The environment selects `mncs-stdlib` by repository name in the
 workspace scope, then discovers provider contracts from two files:
 
 - `family-semantic-contracts-v1.json` — callable declarations:
-  - `mncs.stdlib-manifest/1` → `tools/stdlib_info.py` (index, module
-    lookup, compatibility verdict). Cheap: pure Python over the
-    manifest, no toolchain, bounded output.
+  - `mncs.stdlib-manifest/1` → `bin/mncs-stdlib manifest` (native catalog).
+    Use `bin/mncs-stdlib compatible 0.19` for a profile comparison.
   - `adapter_library_paths: ["library"]` — session MNCS resolution
     includes this repo's library root wherever the session invokes
     through the binding.

@@ -1,0 +1,397 @@
+{
+  "schema_version": "mncs.stdlib-corpora/1",
+  "files": [
+    {
+      "name": "ansi-parser-corpus.json",
+      "digest": "67e875e8a009af58cfb23065cd6eda7f9dab3b8c753e59c9687bc78de265d64b"
+    },
+    {
+      "name": "arch-classify-corpus.json",
+      "digest": "63fd4fdef64a8dbdfe56842b24be48394a57bed8fe608e5ffafed08398d00422"
+    },
+    {
+      "name": "arch-classify-host-corpus.json",
+      "digest": "549f46dc96ff781db3be44da0124c798e1a13a566b835940529bbfdea9beeba5"
+    },
+    {
+      "name": "atlas-json-projection-corpus.json",
+      "digest": "df14472e678b0a659eebb4a5e65ea3dca497fbbefc890f81a71d522283499080"
+    },
+    {
+      "name": "atlas-json-scan-corpus.json",
+      "digest": "c7e04424a10e958cd0fc9434dda598df87a2ee42df570c9f3062e3ad0a08fe88"
+    },
+    {
+      "name": "budget-corpus.json",
+      "digest": "c3c1eeff01f5e28d7e43f337d0fa61c90f3dbc4e384febca45ec086a25cd0419"
+    },
+    {
+      "name": "byte-search-corpus.json",
+      "digest": "6e277f1206c5be5a7d2537c433114df798bfaf1120f76e4507425eb106b84048"
+    },
+    {
+      "name": "byte-utilities-corpus.json",
+      "digest": "6844e5aa6764db45bdab378ff6d4060e5f9f8f484d3ea88bad73f3f43750d9fb"
+    },
+    {
+      "name": "channel-corpus.json",
+      "digest": "116c204cea2cd5ecbdd039d4202dab5cf46868803ff414ecf3123359c01b87d0"
+    },
+    {
+      "name": "chunk-corpus.json",
+      "digest": "2a1947af9641be32ce59c9404b81d1e4f37c6450a22013267162dc2b6b5c8886"
+    },
+    {
+      "name": "clock-scan-corpus.json",
+      "digest": "cd9f19a976f9080f318e31f70c8cf81743ddfe825ea21da268ada9694102f7c9"
+    },
+    {
+      "name": "family-coherence-aggregate-corpus.json",
+      "digest": "c98ddc595506798720a002b6ff121e4c351ce9d418775cbbdbb7f4b7b1dafaee"
+    },
+    {
+      "name": "family-coherence-compatibility-corpus.json",
+      "digest": "e87d1d998560957abdba64aad1cf8acc02c4b9609de779e008e4e6db3fc7a623"
+    },
+    {
+      "name": "family-coherence-drift-corpus.json",
+      "digest": "65db7246cd77286cb893deafb33b5f4a1711f92a8de0b2d39975565fd403447a"
+    },
+    {
+      "name": "family-coherence-impact-corpus.json",
+      "digest": "d586139c4927c44fc82924e6b0a83fa2f8dafab4fc1f0ffd2b73fe521c380da4"
+    },
+    {
+      "name": "family-coherence-promotion-corpus.json",
+      "digest": "29c305bef3216266cbc1278d4f713e54a5f174df69f0364eee96d53889966865"
+    },
+    {
+      "name": "family-coherence-transition-corpus.json",
+      "digest": "6a9a30c8d50a054801c8f1e183351e32cbd3d1fd4c4d665254b0bd3b25ae0c70"
+    },
+    {
+      "name": "family-version-corpus.json",
+      "digest": "447ea8b1412987b6d7381c7e5c1e7157d9372e66590056edf37b1a8ae9a02896"
+    },
+    {
+      "name": "fixed-corpus.json",
+      "digest": "cd094bc82087d408fbbbd70a396523af4736b2fa29a042ff34668e19fe2e43f0"
+    },
+    {
+      "name": "fleet-tokens-corpus.json",
+      "digest": "426739b7e99a7d70fafffd3d474e849e7b772a67eb514ad03e6161c12e5cecf7"
+    },
+    {
+      "name": "intern-map-corpus.json",
+      "digest": "9521e3c1b68f511c196bc29a7c7724be78302718ffd31def6d88ca0d22c66ace"
+    },
+    {
+      "name": "jit-binding-corpus.json",
+      "digest": "0c6599cc28790b8c9980cd714ec95d8af7c9600056a6cd67b9704cd92e29f83e"
+    },
+    {
+      "name": "jit-depends-corpus.json",
+      "digest": "baad984aef9abd526ca61c9670c465742555227007b3453ac7cac0dc98c6905f"
+    },
+    {
+      "name": "jit-lifecycle-corpus.json",
+      "digest": "fd49ecb8af9ac67567a47ce53f93728d71c24a311500aeb66b63cb482e9bd609"
+    },
+    {
+      "name": "jit-plan-corpus.json",
+      "digest": "a1d12e055a07e7f5d28ec73f248045a983c2f306c8f9362717151c1555a0be57"
+    },
+    {
+      "name": "jit-profile-corpus.json",
+      "digest": "a050be90923ddbd3525f6fadb2f43af020239c7b418bd4547a2f1744f9614d84"
+    },
+    {
+      "name": "jit-proof-corpus.json",
+      "digest": "314ca4df69708a58bcda283205cfe71bc7db4276c646cf8e95f2dfe702972c9d"
+    },
+    {
+      "name": "jit-session-corpus.json",
+      "digest": "ba7a418a6661fa277a7395fe0c25d8dacff56612e7bdd86339cd36b9a53f7420"
+    },
+    {
+      "name": "jit-types-corpus.json",
+      "digest": "41831bcfa883625bd7b839da26505cb55f8b625b8196972ae054f3cc6da3f55b"
+    },
+    {
+      "name": "journal-corpus.json",
+      "digest": "3403afb4c4e2a428e4574e68c8565a4b242d56393bc8a7d206501a706f0501a9"
+    },
+    {
+      "name": "json-cursor-corpus.json",
+      "digest": "b3f1e9263b127ba87dc2d35446c788686ae2efdd0570873a0248b06bc45aadbe"
+    },
+    {
+      "name": "json-cursor-wide-key-corpus.json",
+      "digest": "6d5ffda384c241292922c46c8bfa1a3a8f609ed6983cc6f18f9685c3d4f526b5"
+    },
+    {
+      "name": "json-emit-corpus.json",
+      "digest": "dd8e8613d556241945a071b616259ee7ea0739dd3612dbe97784f080d7bb187d"
+    },
+    {
+      "name": "json-emit-roundtrip-corpus.json",
+      "digest": "7546e4149eaaeb92662a58f1da3d19deb549f19b5aefc159c3a5b90dfec6933e"
+    },
+    {
+      "name": "json-jcs-corpus.json",
+      "digest": "1b92dbb554f60f44b346f5924769210dd4b4dab8eea9c52537315393ffaf77e0"
+    },
+    {
+      "name": "json-probe-corpus.json",
+      "digest": "536db8b4af7085759ad3c0b55a99c95ced512752923d95cdcae1ccab6e61e048"
+    },
+    {
+      "name": "json-projection-corpus.json",
+      "digest": "4363d474da379c980efc748657d90f973fd018f9fb21588a2beb75cd032856ae"
+    },
+    {
+      "name": "json-stream-corpus.json",
+      "digest": "12bcf5af53fb33ea9c13e8ac1f810f83728bcb0c27d9c1eedbe4f28a90048f53"
+    },
+    {
+      "name": "library-consumer-corpus.json",
+      "digest": "503b269df50626da19c8efbfeba67687bd5d100d6b7a42d0447ee3660a45d077"
+    },
+    {
+      "name": "library-core-contracts-corpus.json",
+      "digest": "a9e8dd41af592856e25a314f542ef9b02f0bc15833b5590e1c17046a66b1681a"
+    },
+    {
+      "name": "library-core-geometry-extra-corpus.json",
+      "digest": "be90112c238c88104c7a8fabb989d30c962604a8a518a4d30cfc81d655a3a132"
+    },
+    {
+      "name": "library-core-logic-corpus.json",
+      "digest": "65e94d86ca314c3fb09852cfd18fe7b5378c695a03ad64a5cc8a2d1e74a9c18b"
+    },
+    {
+      "name": "library-core-mask-corpus.json",
+      "digest": "3e14da98c05ffaf19afcf95c7bf0c9d88af7043656f24d05decfbf4d248d55c7"
+    },
+    {
+      "name": "library-core-mulberry32-corpus.json",
+      "digest": "c9e6c442f5ad608c3c96051200330bdccaea172da6fc468fca43dd3afc387149"
+    },
+    {
+      "name": "library-core-ordering-corpus.json",
+      "digest": "5ca2a3b7b036214865fa44f970e70a0fb79603336803260145e47082a9964eb6"
+    },
+    {
+      "name": "library-core-ravel-linked-corpus.json",
+      "digest": "f2c92ed653cf43f28404f4468e73164df2cc051ed016b8549f96ebb085f33b39"
+    },
+    {
+      "name": "library-core-result-corpus.json",
+      "digest": "9555cf358c891388a3a9b53d707462a88981197527046aca0fa213b338f13ae0"
+    },
+    {
+      "name": "library-core-sequences-corpus.json",
+      "digest": "125eefc1471ad295f15abe4e0d74e3548b32ebb9da0c131c104a2f996567693f"
+    },
+    {
+      "name": "library-core-sequences-extra-corpus.json",
+      "digest": "7a07bb906d59ff2c4c0affa33b63f0cfe1fac77d6038f3d75b13cb2b74283f25"
+    },
+    {
+      "name": "library-core-status-corpus.json",
+      "digest": "b77349feccb67ca70697bc7303dc175ec94eb1d1df3b6f6e2a08c13efe1214c5"
+    },
+    {
+      "name": "library-core-status-summary-request.json",
+      "digest": "f468a777e6f851a28a3f393180789459b2a4449dee7ab9694a6d75d3340922fc"
+    },
+    {
+      "name": "library-core-status-wrong-corpus.json",
+      "digest": "750582219fc7f073aaaa1604607b4bafafb77ab9dce6f4940ac42d7119536573"
+    },
+    {
+      "name": "library-core-unsigned-encoding-corpus.json",
+      "digest": "5625ff6a13a72bd2a9fdd819df743b0ab8479113f074ba5ac5bd5d811e0feba3"
+    },
+    {
+      "name": "library-core-unsigned-mutant-corpus.json",
+      "digest": "58d22c2173a8b08f114d8464dd6cad7ff91414df068b25235b4a5b6fc6c85088"
+    },
+    {
+      "name": "library-core-unsigned-sequences-corpus.json",
+      "digest": "6f2b0012e18453391d1bdeabf51a3a2ea85db2722866c468183d328e26201dce"
+    },
+    {
+      "name": "library-core-vector-corpus.json",
+      "digest": "a43d6388ac6bce75d5ebe312e3a2a81ba068921a6bc1f553b8a79634d8d4a9e8"
+    },
+    {
+      "name": "library-core-vector-u64-corpus.json",
+      "digest": "0f52e480534eec6a081cd8b50129c8ba41763721de694970a70e8d18139efab5"
+    },
+    {
+      "name": "library-core-view-over-capacity-corpus.json",
+      "digest": "09f2c3bdfe0559c564b55959051e0eda1cafb0710a3b5d0ad138c47041f729ec"
+    },
+    {
+      "name": "library-std-encoding-corpus.json",
+      "digest": "e6d70f9d41a6c1a0907ebbfc1deb1303ea96945da7baa55fe1baa1b05c43d144"
+    },
+    {
+      "name": "library-std-fnv1a-corpus.json",
+      "digest": "62299143a042a1b258e76d3a7dba0ed2afbd2e3af44706828cce26002c36140f"
+    },
+    {
+      "name": "partition-corpus.json",
+      "digest": "af3482aa2d0a6aefaec9fcad90b77368ff6203bfa818b597b99a795631d09cf0"
+    },
+    {
+      "name": "platform-capability-corpus.json",
+      "digest": "15952e4c6e1afe2d5e86107aa9dbbf483ea339bcf4151534f12e78d3fc0a7ac2"
+    },
+    {
+      "name": "pressure-validated-spelling-corpus.json",
+      "digest": "70a88e169a01a415008d1988a376988bd47981e4347db38cf264909fd446801d"
+    },
+    {
+      "name": "pressure-wide-stage-scans-corpus.json",
+      "digest": "71d568724827c3ce67d11773541d58ee4b34734c8b0368459a4d7340a1136b9c"
+    },
+    {
+      "name": "process-capture.json",
+      "digest": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+    },
+    {
+      "name": "profile06-boolean-operators-corpus.json",
+      "digest": "03ff602ea15e5a0565c88e2d1c7dafc1a456c2fd0a7e881d61b35046384decdd"
+    },
+    {
+      "name": "profile06-payload-sums-corpus.json",
+      "digest": "0e0887fdf0a15ab359b8f862d9e6a90b724c459fbd651ca4e4a38b06606e6f99"
+    },
+    {
+      "name": "profile06-random-split-corpus.json",
+      "digest": "9384bbb77302f95af7757f060771b4d86af72a3699bc0e2ad9a0985162f6317a"
+    },
+    {
+      "name": "profile07-bounded-data-corpus.json",
+      "digest": "046a8cd8b93880da21e4f835565e360ee902924efe67d1353760578f94f90313"
+    },
+    {
+      "name": "profile07-serialization-corpus.json",
+      "digest": "00f9624c5893557d473d419b5c17123ee7d77b6f1acf9e4b7a7745097a881adb"
+    },
+    {
+      "name": "profile08-branchless-corpus.json",
+      "digest": "501dda222d7a27390d01d9d92536f6bf89d4a9210424f067483a7fdb66110c02"
+    },
+    {
+      "name": "profile08-numeric-boundary-corpus.json",
+      "digest": "59150f604cf75b9583fd2498f20d0bef312cec2770c3200145edd3caa5916e80"
+    },
+    {
+      "name": "profile08-vectors-corpus.json",
+      "digest": "f41402c8c618dc4d5a740bcf0daacf17ecb0d9dc21cb9df1b53b0e9576e63138"
+    },
+    {
+      "name": "profile09-stdlib-namespace-consumer-corpus.json",
+      "digest": "c377d8a8a6c6faa3944335b68918b4c6c3164402b1a36214679e6e0bff23d2db"
+    },
+    {
+      "name": "proof-dep-admission-corpus.json",
+      "digest": "7b23c2f047a77fd4c500922e2c118a8302cebe5a7ae952dbdf48f75fcd1e00f8"
+    },
+    {
+      "name": "proof-dep-corpus.json",
+      "digest": "6b7feb74e8e8e09f752c48d30a87b9b726feb7eb11e3d97b01dd30464eeb4660"
+    },
+    {
+      "name": "proof-kernel-corpus.json",
+      "digest": "73db77aa72cea599fe7549714eb4691227158c079c6996853327a262f65250be"
+    },
+    {
+      "name": "proof-kernel-fuzz-corpus.json",
+      "digest": "2a59d8220fe0b10dadfcb0e9eeb450bcf28dd7f5dd50519ec6346f619dafce96"
+    },
+    {
+      "name": "relation-corpus.json",
+      "digest": "5dc9443f3e6c09d24d6b08068f9755cf4ff79ff4bbcb575dd018556008bc0faa"
+    },
+    {
+      "name": "relation-graph-corpus.json",
+      "digest": "1b767cc6bf07ddad53fe6f6b01a2661f5e70c34d222bb15552f1ca32900ecad0"
+    },
+    {
+      "name": "relation-walk-corpus.json",
+      "digest": "bf802c720d2b040526eb6e8914e6ff28f7d77317a3f89eeb85cf248352cefeff"
+    },
+    {
+      "name": "rfc-status-corpus.json",
+      "digest": "2a7e96eac5a20376d3abbd00377184a2793cb0d4586cc75a6d916b842fce36a8"
+    },
+    {
+      "name": "scope-corpus.json",
+      "digest": "0538a377f12a04685fd98032f3220dfc59abcc856899fd4b51ce68d9eb44f7a3"
+    },
+    {
+      "name": "semantic-image-laws-corpus.json",
+      "digest": "2573d1ea420e749e58cee3ecdcfe43c1df9bbb50d93d561c7afb42b44cabf9e2"
+    },
+    {
+      "name": "semantic-vision-laws-corpus.json",
+      "digest": "928ff4d5db5ac4bb9f80f1270f175bf6e9ff30b6bc3b81227ee4432794f3bce5"
+    },
+    {
+      "name": "sha256-corpus.json",
+      "digest": "35a0ef6e9fdc0bc87196859b541efafb51e15f084d842fee0b856d8e7aa3037a"
+    },
+    {
+      "name": "sort-corpus.json",
+      "digest": "10578b3bcd5783487f5bf32e235c673926939bfb554da57d81800a3d218d0ec6"
+    },
+    {
+      "name": "status-execution-result-corpus.json",
+      "digest": "1e79e175df8895024bc3037201b9d87220e3690ba58f851eef7b01739a8032f6"
+    },
+    {
+      "name": "status-generic-consumer-corpus.json",
+      "digest": "6ce499c496b0a8e1d45c9dcf4d0b80c31e09218ae069bcc1d3d4448aaf3e1f13"
+    },
+    {
+      "name": "status-summary-consumer-corpus.json",
+      "digest": "5121f10e7ea1127d639fda25d205c04dc7967cc3f42a21db56929bfa7e76bf53"
+    },
+    {
+      "name": "store-corpus.json",
+      "digest": "5bf84c1bf6ee1a9b5403f60ab193b9daf584a45a4075ad546e872a9213ea8884"
+    },
+    {
+      "name": "subtype-windows-corpus.json",
+      "digest": "0747943a290dfdd02821ce943da33dc6ac3b0c24911b586b25eba92d265ec333"
+    },
+    {
+      "name": "task-corpus.json",
+      "digest": "ad13485acf1710959d0c36528b480f2a6b5756afd45ad6898534e8d15263e239"
+    },
+    {
+      "name": "text-map-corpus.json",
+      "digest": "77164d353f29add79457ecc7badb6febe6615f8d4b4ea0e527238c2ed6cebfc5"
+    },
+    {
+      "name": "text-scan-corpus.json",
+      "digest": "c7df1ad293529f7cec7262e98e7d599a4b93ff141d793304b43580c1350e7e02"
+    },
+    {
+      "name": "text-utf8-corpus.json",
+      "digest": "3c9c03cda5b209706aefb16f4e69439f04c3289cbdf9da61fe77323821cb3094"
+    },
+    {
+      "name": "text-utf8-lowercase-corpus.json",
+      "digest": "e89d6ad72d25fe7ed1d917c95b91fd69cd94cef60af98058f81a31269ddb3b5c"
+    },
+    {
+      "name": "token-set-corpus.json",
+      "digest": "512acad231fcdd4811e2c853639333423df8ba951d422f4449638f7a2ff23ad3"
+    }
+  ]
+}

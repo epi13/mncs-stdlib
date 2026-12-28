@@ -9,7 +9,7 @@ pressure more visible.
 - Read `ARCHITECTURE.md`, `docs/adding-a-module.md`, and
   `docs/compatibility.md`.
 - Query the index before adding anything:
-  `python3 tools/stdlib_info.py list`.
+  `bin/mncs-stdlib manifest`.
 - Check `pressures/registry.json` for the gap you are about to hit.
 
 ## Change categories
@@ -36,16 +36,8 @@ hand-edit a generated file.
 
 ### Tooling / docs / pressure
 
-Tooling changes must keep the integrity suite green without a
-toolchain installed. Pressure records follow `docs/pressures.md`.
-
-## Local checks
-
-```bash
-python3 -m pytest tests/ -k "not toolchain" -q   # no toolchain needed
-python3 -m pytest tests/ -q                       # full suite (needs MNCS_BIN or sibling checkout)
-./tools/regen.sh --check                          # artifacts current
-```
+Use the [native checks](README.md#build-and-verify) with Gen-10.
+Pressure records follow `docs/pressures.md`.
 
 ## RFC naming
 

@@ -47,10 +47,8 @@ Every module is a triple, all three checked in:
 2. **Executable contract** (`examples/execution/<subject>-corpus.json`):
    bounded input/output cases pinning behavior, executed across
    backends by conformance harnesses.
-3. **Generator** (`scripts/gen-*.py`): pure-Python, deterministic,
-   self-contained (no toolchain, no sibling-repo reads). Committed
-   outputs must match generator output byte-for-byte; enforced by
-   `tests/test_regen.py` (this guarantee did not exist pre-extraction).
+3. **Reproducibility**. Native tooling regenerates the bundle and manifest.
+   The execution corpora are frozen against reviewed digests in `tests/corpora.json`.
 
 Consumer witnesses (`examples/source/*.mncs`) show real imports; the
 three canonical witnesses are `library-consumer.mncs`,
@@ -62,7 +60,7 @@ three canonical witnesses are `library-consumer.mncs`,
 `dist/stdlib-bundle.json` (schema `mncs.stdlib-bundle/1`, format owned
 by the reference compiler) is the content-addressed pin: per-module
 `sha256` plus a `bundle_identity` over sorted `(name, digest)` pairs.
-Regenerate with `./tools/regen.sh` (uses the `mncs` binary):
+Regenerate with `bin/mncs-stdlib regen unrecorded` (uses the `mncs` binary):
 
 - development resolution: `library/` working tree via
   `MNCS_LIBRARY_PATH` / `MNCS_STDLIB_ROOT`;
@@ -99,8 +97,7 @@ are the capability mechanism, content identities the versioning.
 
 The environment selects `mncs-stdlib` by repository name and binds:
 
-- `mncs.stdlib-manifest/1` → `tools/stdlib_info.py` (index, module
-  lookup, compatibility verdict — cheap, no toolchain);
+- `mncs.stdlib-manifest/1` → `bin/mncs-stdlib manifest` (native catalog).
 - `mncs.stdlib-tests/*` → integrity suite via manifest test bindings;
 - `adapter_library_paths: ["library"]` → session MNCS resolution.
 

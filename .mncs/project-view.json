@@ -24,8 +24,8 @@
       "contract": "stdlib-manifest",
       "fingerprint_sources": [
         "stdlib-manifest.json",
-        "tools/gen_manifest.py",
-        "tools/stdlib_info.py"
+        "tools/",
+        "bin/mncs-stdlib"
       ],
       "kind": "compatibility-contract",
       "stability": "experimental",
@@ -39,18 +39,55 @@
         "op": "any"
       },
       "evidence_refs": [
-        "tools/regen.sh",
-        "tests/test_toolchain.py"
+        "tools/catalog.mncs",
+        "bin/mncs-stdlib"
       ],
       "required": true
+    },
+    {
+      "contract": "mncs-test.test-provider",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence_refs": [
+        ".github/workflows/ci.yml",
+        "tests/native/consumer_qualification_tests.mncs"
+      ],
+      "required": true,
+      "scope": "CI test path"
+    },
+    {
+      "contract": "mncs-vm.vm-artifact",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence_refs": [
+        ".github/workflows/ci.yml",
+        "tests/native/consumer_qualification_tests.mncs"
+      ],
+      "required": true,
+      "scope": "CI test path"
+    },
+    {
+      "contract": "mncs-platform.machine-identity-value",
+      "envelope": {
+        "op": "any"
+      },
+      "evidence_refs": [
+        ".github/workflows/ci.yml",
+        "tests/native/consumer_qualification_tests.mncs"
+      ],
+      "required": true,
+      "scope": "CI test path"
     }
   ],
   "entry": [
-    "python3 -m pytest tests/ -k 'not toolchain' -q"
+    "bin/mncs-stdlib manifest",
+    "bin/mncs-stdlib verify-bundle"
   ],
   "purpose": "The canonical MNCS standard library: normal reusable MNCS facilities, written in MNCS itself, distributed as content-addressed modules, and consumed by ordinary MNCS programs through the toolchain's module resolution — no vendoring, no host-language fallbacks, no repository layout knowledge required.",
   "repository": "mncs-stdlib",
   "schema_version": "mncs.project-view/1",
-  "source_identity": "sha256:21c93803a154b9ce32a6a0a42d08514d2a8b50be8920ca96c64087a82663e658",
+  "source_identity": "sha256:92db6a36660d3c290f60fe3e86b22069d703a564f0e7a03959f21f538e8174fc",
   "structure": {}
 }

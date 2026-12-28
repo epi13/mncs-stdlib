@@ -18,21 +18,27 @@
         "library/",
         "dist/stdlib-bundle.json",
         "stdlib-manifest.json",
-        "tools/gen_manifest.py"
+        "bin/mncs-stdlib",
+        "tools/"
       ],
       "executor": {
         "provider": "mncs-stdlib",
         "kind": "external_integration",
-        "entrypoint": "python3 tools/gen_manifest.py --root . --check",
-        "argv": ["python3", "tools/gen_manifest.py", "--root", ".", "--check"],
+        "entrypoint": "bin/mncs-stdlib check",
+        "argv": [
+          "bin/mncs-stdlib",
+          "check"
+        ],
         "working_directory": ".",
-        "timeout_seconds": 120,
-        "effects": ["verify"]
+        "timeout_seconds": 1200,
+        "effects": [
+          "verify"
+        ]
       }
     },
     {
       "identity": "mncs-stdlib.corpus-regen",
-      "title": "Committed corpora match deterministic generators",
+      "title": "Execution corpora match the reviewed file inventory and exact SHA-256 pins",
       "guarantee_domain": "stdlib_integrity",
       "evidence_role": "freshness_oracle",
       "lifecycle": "permanent",
@@ -41,17 +47,24 @@
         "mncs:stdlib-corpora"
       ],
       "invalidation_dependencies": [
-        "scripts/",
-        "examples/execution/"
+        "examples/execution/",
+        "bin/mncs-stdlib",
+        "tools/",
+        "tests/corpora.json"
       ],
       "executor": {
         "provider": "mncs-stdlib",
         "kind": "external_integration",
-        "entrypoint": "python3 -m pytest tests/test_regen.py -q",
-        "argv": ["python3", "-m", "pytest", "tests/test_regen.py", "-q"],
+        "entrypoint": "bin/mncs-stdlib corpora",
+        "argv": [
+          "bin/mncs-stdlib",
+          "corpora"
+        ],
         "working_directory": ".",
-        "timeout_seconds": 300,
-        "effects": ["verify"]
+        "timeout_seconds": 1200,
+        "effects": [
+          "verify"
+        ]
       }
     },
     {
@@ -65,16 +78,23 @@
         "mncs:stdlib-modules"
       ],
       "invalidation_dependencies": [
-        "library/"
+        "library/",
+        "bin/mncs-stdlib",
+        "tools/"
       ],
       "executor": {
         "provider": "mncs-stdlib",
         "kind": "external_integration",
-        "entrypoint": "python3 -m pytest tests/test_modules.py tests/test_manifest.py -q",
-        "argv": ["python3", "-m", "pytest", "tests/test_modules.py", "tests/test_manifest.py", "-q"],
+        "entrypoint": "bin/mncs-stdlib check",
+        "argv": [
+          "bin/mncs-stdlib",
+          "check"
+        ],
         "working_directory": ".",
-        "timeout_seconds": 300,
-        "effects": ["verify"]
+        "timeout_seconds": 1200,
+        "effects": [
+          "verify"
+        ]
       }
     }
   ]

@@ -17,7 +17,7 @@ re-implements a library operation instead of testing it is a defect.
 
 A library change ships source + executable contract + generator update
 together, with `dist/stdlib-bundle.json` and `stdlib-manifest.json`
-regenerated (`./tools/regen.sh`). A module edit without re-pinning
+regenerated (`bin/mncs-stdlib regen unrecorded`). A module edit without re-pinning
 fails the freshness tests instead of drifting downstream. Never hand-edit
 a generated file: fix the generator.
 
@@ -51,15 +51,14 @@ emission alone.
 
 ## 6. Discover before inventing
 
-Before adding a helper, query the index (`python3 tools/stdlib_info.py
-list`, `... show <module>`) and read the module catalog
+Before adding a helper, query the index (`bin/mncs-stdlib manifest`) and read the module catalog
 (`library/README.md`). Coherent, reusable, machine-native abstractions
 only; no one-off conveniences, no clones of another language's stdlib
 hierarchy, no host-service wrappers.
 
 ## 7. Validate like the ecosystem watches
 
-Run the integrity suite for every change (`python3 -m pytest tests/ -q`
+Run the integrity suite for every change (`bin/mncs-stdlib check`
 with a toolchain for the full suite). Cross-backend disagreement is
 pressure: classify it (ambiguous semantics, compiler bug, stdlib bug,
 backend bug, unsupported capability, intentional difference) and make

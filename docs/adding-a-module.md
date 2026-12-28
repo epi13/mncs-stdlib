@@ -2,8 +2,7 @@
 
 ## Before you write
 
-1. Query the index: `python3 tools/stdlib_info.py list` and
-   `... show <module>`. If the facility exists, use it.
+1. Run `bin/mncs-stdlib manifest` and consult the library catalog.
 2. Check `pressures/registry.json`: the gap may already be recorded
    with an owning layer and a workaround policy.
 3. Read the namespace rules in `ARCHITECTURE.md` and the honesty
@@ -33,16 +32,10 @@ Every module ships three parts atomically:
    `examples/execution/` pinning behavior case by case, plus a
    consumer witness under `examples/source/` when the module is
    consumer-facing.
-3. **Generator**: deterministic pure-Python script under `scripts/`
-   whose output matches the committed corpus byte-for-byte.
-   Self-contained: no toolchain, no sibling-repo reads.
-
-Then regenerate and verify:
-
-```bash
-./tools/regen.sh
-python3 -m pytest tests/ -q
-```
+3. **Reproducibility**. Supply independent expected values and review
+   the fixture digest in `tests/corpora.json`. Regenerate the bundle and
+   manifest using `bin/mncs-stdlib regen unrecorded`. Run the full
+   [native checks](../README.md#build-and-verify).
 
 ## Checklist
 

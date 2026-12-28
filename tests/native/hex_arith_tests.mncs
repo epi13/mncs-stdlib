@@ -46,7 +46,7 @@ test checked_and_saturating_arithmetic() -> (result: TestResult) {
     let div_0: arith.CheckedU64 = arith.checked_div_u64(10, 0);
     let kib_ok: arith.CheckedU64 = arith.checked_kib_to_bytes(262144);
     let kib_ov: arith.CheckedU64 = arith.checked_kib_to_bytes(umax);
-    let smin: i64 = 9223372036854775808 as i64;
+    let smin: i64 = (-9223372036854775807) -% 1;
     let idiv_ov: arith.CheckedI64 = arith.checked_div_i64(smin, -1);
 
     return from_assertion(equals_bool(
@@ -59,4 +59,14 @@ test checked_and_saturating_arithmetic() -> (result: TestResult) {
             && !idiv_ov.ok,
         40002
     ));
+}
+
+test signed_addition_boundaries() -> (result: TestResult) {
+    let high: i64 = 9223372036854775807;
+    let low: i64 = -1 - high;
+    let positive: arith.CheckedI64 = arith.checked_add_i64(high, 1);
+    let negative: arith.CheckedI64 = arith.checked_add_i64(low, -1);
+    let valid: arith.CheckedI64 = arith.checked_add_i64(low, high);
+    return from_assertion(equals_bool(true,
+        !positive.ok && !negative.ok && valid.ok && valid.value == -1, 40003));
 }
