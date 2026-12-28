@@ -37,13 +37,19 @@ jobs:
         run: |
           git init mncs-test
           git -C mncs-test fetch --depth=1 https://github.com/epi13/mncs-test.git 312bb983067d60b160424fe5397e9a53b917dad5
-          git -C mncs-test archive FETCH_HEAD native/mncs/test/{assertions,suite}.mncs | tar -x -C mncs-test
+          # Read blobs directly. The unrelated nul.json fixture prevents a Windows tree checkout.
+          mkdir -p mncs-test/native/mncs/test
+          for module in assertions suite identity_pages; do
+            git -C mncs-test show "FETCH_HEAD:native/mncs/test/$module.mncs" > "mncs-test/native/mncs/test/$module.mncs"
+          done
           git init mncs-vm
           git -C mncs-vm fetch --depth=1 https://github.com/epi13/mncs-vm.git 59576e96a429eb72c22f4c20f9f0058870c08036
-          git -C mncs-vm archive FETCH_HEAD src/vm/dag.mncs | tar -x -C mncs-vm
+          mkdir -p mncs-vm/src/vm
+          git -C mncs-vm show FETCH_HEAD:src/vm/dag.mncs > mncs-vm/src/vm/dag.mncs
           git init mncs-platform
           git -C mncs-platform fetch --depth=1 https://github.com/epi13/mncs-platform.git 2efeea4a6610c09ddf1c5c93774f2eb1ed7af790
-          git -C mncs-platform archive FETCH_HEAD src/platform/identity.mncs | tar -x -C mncs-platform
+          mkdir -p mncs-platform/src/platform
+          git -C mncs-platform show FETCH_HEAD:src/platform/identity.mncs > mncs-platform/src/platform/identity.mncs
       - name: Build Gen-10
         working-directory: bootstrap
         run: cargo build --release --locked -p mncs-cli
