@@ -181,13 +181,13 @@ fn main(ctx:ApplicationContext) -> (result:ApplicationExit)
     effect structured_write authorized_by records
     effect sha256_digest authorized_by records
 {
-    if ctx.argv_count < 2 { return app.failure([109,105,115,115,105,110,103,32,99,111,109,109,97,110,100],2); }
+    if ctx.argv_count != ctx.argv.len || ctx.argv.len < 2 { return app.failure([109,105,115,115,105,110,103,32,99,111,109,109,97,110,100],2); }
     let regen:bool = ctx.argv[1] == [114,101,103,101,110];
     let path:[byte; up_to 1024] = [100,105,115,116,47,115,116,100,108,105,98,45,98,117,110,100,108,101,46,106,115,111,110];
     let mp:[byte; up_to 1024] = [115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,46,106,115,111,110];
     let schema:[byte; up_to 64] = [109,110,99,115,46,115,116,100,108,105,98,45,109,97,110,105,102,101,115,116,47,49];
     if regen {
-        if ctx.argv_count != 3 { return app.failure([114,101,103,101,110,32,114,101,113,117,105,114,101,115,32,115,111,117,114,99,101,32,99,111,109,109,105,116],2); }
+        if ctx.argv.len != 3 { return app.failure([114,101,103,101,110,32,114,101,113,117,105,114,101,115,32,115,111,117,114,99,101,32,99,111,109,109,105,116],2); }
         let generated:ProcessCapture = invoke(ctx,[[98,117,110,100,108,101],[103,101,110,101,114,97,116,101],[45,45,108,105,98,114,97,114,121],[108,105,98,114,97,114,121],[45,45,111,117,116,112,117,116],path,[45,45,99,111,109,109,105,116],ctx.argv[2]]);
         if !ran(generated) { return app.failure([103,101,110,101,114,97,116,105,111,110,32,102,97,105,108,101,100],1); }
     }
@@ -221,9 +221,9 @@ fn inspect(ctx:ApplicationContext) -> (result:PagedApplicationExit)
     if ctx.argv_count == 0 {
         return PagedApplicationExit { stdout:structured_encode(c),stderr:[],exit_code:0 };
     }
-    if ctx.argv_count != 2 || ctx.argv[0] != [45,45,109,97,120,45,112,114,111,102,105,108,101] {
-        return PagedApplicationExit { stdout:[],stderr:[101,120,112,101,99,116,101,100,32,45,45,109,97,120,45,112,114,111,102,105,108,101,32,48,46,78],exit_code:2 };
-    }
+    let usage:PagedApplicationExit = PagedApplicationExit { stdout:[],stderr:[101,120,112,101,99,116,101,100,32,45,45,109,97,120,45,112,114,111,102,105,108,101,32,48,46,78],exit_code:2 };
+    if ctx.argv_count != 2 || ctx.argv.len != 2 { return usage; }
+    if ctx.argv[0] != [45,45,109,97,120,45,112,114,111,102,105,108,101] { return usage; }
     let arg:[byte; up_to 1024] = ctx.argv[1];
     if arg.len > 64 { return PagedApplicationExit {stdout:[],stderr:[105,110,118,97,108,105,100,32,112,114,111,102,105,108,101],exit_code:2}; }
     let pad:[byte;64] = [0;64];
