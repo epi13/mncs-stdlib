@@ -35,17 +35,28 @@ module mncs.std.text_scan.v1;
 
 use mncs.core.bytes.v1 as bytes;
 
-// Check bounds before slicing. Subtraction avoids wrapping an untrusted
-// offset plus length into the live window.
+// Bound both addends by the physical capacity before forming the end.
 fn window_equal<N: Nat>(hay: [byte; up_to 64], hay_length: u64, start: u64, needle: [byte; N], needle_length: u64) -> (result: bool) {
-    let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
-    if needle_length > needle.len || start > hlen || needle_length > hlen -% start {
-        return false;
-    }
-    iterate j over hay[start..start + needle_length] carrying same: bool = true {
-        next same = same && hay[start + j] == needle[j];
+    if needle_length > needle.len { return false; }
+    if start > hay.len { return false; }
+    if start > hay_length { return false; }
+    if needle_length > hay.len { return false; }
+    let end: u64 = start + needle_length;
+    if end < start { return false; }
+    if end > hay.len { return false; }
+    if end > hay_length { return false; }
+    let window: [byte; up_to 64] = hay[start..end];
+    iterate j over window carrying same: bool = true {
+        next same = same && window_byte_equal<N>(window, j, needle);
     }
     return same;
+}
+
+// The live window may be shorter than either declared capacity.
+fn window_byte_equal<N: Nat>(window: [byte; up_to 64], j: u64, needle: [byte; N]) -> (result: bool) {
+    if j >= window.len { return false; }
+    if j >= needle.len { return false; }
+    return window[j] == needle[j];
 }
 
 // Literal-term detection: the needle occurs anywhere in the view.
@@ -110,8 +121,11 @@ fn find<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needl
     if needle_length == 0 { return 0; }
     let hlen: u64 = select(hay_length <= hay.len, hay_length, hay.len);
     if needle_length > hlen || needle_length > needle.len { return -1; }
-    let positions: u64 = hlen - needle_length + 1;
-    iterate i over hay[0..positions] carrying found: i64 = -1 {
+    let offset: u64 = hlen - needle_length;
+    if offset >= hay.len { return -1; }
+    let positions: u64 = offset + 1;
+    let candidates: [byte; up_to 64] = hay[0..positions];
+    iterate i over candidates carrying found: i64 = -1 {
         next found = find_step(hay, i, needle, needle_length, found);
     }
     return found;
@@ -120,18 +134,36 @@ fn find<N: Nat>(hay: [byte; up_to 64], hay_length: u64, needle: [byte; N], needl
 // Branch before comparing the interior. A strict select would still
 // scan the full needle after a hit or a mismatching first/last byte.
 fn find_step<N: Nat>(hay: [byte; up_to 64], i: u64, needle: [byte; N], length: u64, found: i64) -> (result: i64) {
-    if found >= 0 || length == 0 || length > needle.len || i >= hay.len || length > hay.len -% i {
-        return found;
-    }
+    if found >= 0 { return found; }
+    if length == 0 { return found; }
+    if length > needle.len { return found; }
+    if length > hay.len { return found; }
+    if i >= hay.len { return found; }
+    let end: u64 = i + length;
+    if end > hay.len { return found; }
     let last: u64 = length - 1;
-    if hay[i] != needle[0] || hay[i + last] != needle[last] {
+    if last >= needle.len { return found; }
+    if needle.len == 0 { return found; }
+    let tail: u64 = i + last;
+    if tail >= hay.len { return found; }
+    if hay[i] != needle[0] || hay[tail] != needle[last] {
         return found;
     }
     if length <= 2 { return i as i64; }
-    iterate k over hay[i + 1..i + last] carrying same: bool = true {
-        next same = same && hay[i + 1 + k] == needle[1 + k];
+    let first: u64 = i + 1;
+    if first > tail { return found; }
+    let interior: [byte; up_to 64] = hay[first..tail];
+    iterate k over interior carrying same: bool = true {
+        next same = same && interior_byte_equal<N>(interior, k, needle);
     }
     return select(same, i as i64, found);
+}
+
+fn interior_byte_equal<N: Nat>(interior: [byte; up_to 64], k: u64, needle: [byte; N]) -> (result: bool) {
+    if k >= interior.len { return false; }
+    let j: u64 = k + 1;
+    if j >= needle.len { return false; }
+    return interior[k] == needle[j];
 }
 
 // Deterministic byte-lexicographic ordering over explicit lengths: -1 when

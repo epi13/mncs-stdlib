@@ -10,8 +10,32 @@ use mncs.std.byte_search.v1 as bsearch;
 use mncs.std.platform.v1 as std_plat;
 
 use mncs.std.utf8_scalar.v1 as utf;
+use mncs.std.text_scan.v1 as scan;
+use mncs.std.json_emit.v1 as emit;
 use mncs.std.json_jcs.v1 as jcs;
 use mncs.std.text_utf8.v1 as text;
+
+fn scan_boundaries() -> (result: bool) {
+    let hay: [byte; up_to 64] = [97, 98, 99, 97, 98, 99];
+    let needle: [byte; 4] = [97, 98, 99, 100];
+    if scan.find<4>(hay, 6, needle, 3) != 0 { return false; }
+    if scan.find<4>(hay, 6, [97, 99, 99, 0], 3) != -1 { return false; }
+    if scan.find<4>(hay, 6, [98, 99, 97, 98], 4) != 1 { return false; }
+    if scan.find<4>(hay, 2, needle, 3) != -1 { return false; }
+    if scan.find<4>(hay, 6, needle, 0) != 0 { return false; }
+    if scan.find<4>([], 0, needle, 0) != -1 { return false; }
+    if scan.find<4>([97; 64], 64, needle, 1) != 0 { return false; }
+    if !scan.window_equal<4>(hay, 99, 3, needle, 3) { return false; }
+    if scan.window_equal<4>(hay, 5, 3, needle, 3) { return false; }
+    if scan.window_equal<4>(hay, 6, 18446744073709551615, needle, 2) { return false; }
+    if scan.find_step<4>(hay, 18446744073709551615, needle, 1, -1) != -1 { return false; }
+    if scan.find_step<4>(hay, 0, needle, 18446744073709551615, -1) != -1 { return false; }
+    let exhausted: emit.Digits = emit.Digits { rest: 7, div: 0, started: true };
+    if emit.digit_step(emit.open(), exhausted).ok { return false; }
+    if emit.digit_state(exhausted).rest != 7 { return false; }
+    let w: emit.Writer = emit.int_value(emit.open(), -10);
+    return w.ok && w.len == 3 && w.buf[0] == 45 && w.buf[1] == 49 && w.buf[2] == 48;
+}
 
 fn jcs_boundaries() -> (result: bool) {
     let a: jcs.JcsField = jcs.field_null([97; 64], 1);
@@ -96,7 +120,7 @@ test sha256_nist_vectors_and_decimal_search() -> (result: TestResult) {
     return from_assertion(equals_bool(
         true,
         nist_ok && decimal.accepted(parsed) && parsed.value == 4296 && !decimal.accepted(bad_p)
-            && found.count == 1 && found.first == 5 && v_ok && scalar_boundaries() && jcs_boundaries(),
+            && found.count == 1 && found.first == 5 && v_ok && scalar_boundaries() && jcs_boundaries() && scan_boundaries(),
         40201
     ));
 }

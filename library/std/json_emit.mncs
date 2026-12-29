@@ -195,6 +195,7 @@ fn str_value<N: Nat>(w: Writer, text: [byte; N], text_length: u64) -> (result: W
 // `select` candidates evaluate, and the discarded append would still
 // consume capacity), so the skip is a branch.
 fn digit_step(w: Writer, st: Digits) -> (result: Writer) {
+    if st.div == 0 { return Writer { ..w, ok: false }; }
     let digit: u64 = st.rest / st.div;
     let significant: bool = st.started || digit != 0 || st.div == 1;
     if significant {
@@ -205,6 +206,7 @@ fn digit_step(w: Writer, st: Digits) -> (result: Writer) {
 }
 
 fn digit_state(st: Digits) -> (result: Digits) {
+    if st.div == 0 { return st; }
     return Digits { rest: st.rest % st.div, div: st.div / 10, started: st.started || (st.rest / st.div) != 0 || st.div == 1 };
 }
 
