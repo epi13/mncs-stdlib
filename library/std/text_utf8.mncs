@@ -45,18 +45,19 @@ record CaseContext { input_offset: u64, cased: bool, settled: bool }
 fn unicode_mapping_lookup<N: Nat>(keys: [u64; up_to N], mapped: [u64; up_to N], value: u64) -> (result: u64) {
     let initial: UnicodeMappingSearch = UnicodeMappingSearch { low: 0, high: keys.len, found: false, mapped: value };
     iterate step up_to 12 carrying state: UnicodeMappingSearch = initial {
-        let active: bool = state.low < state.high && !state.found;
-        let midpoint: u64 = select(active, (state.low + state.high) / 2, 0);
+        let lo: u64 = state.low;
+        let hi: u64 = state.high;
+        if lo >= hi { return value; }
+        let midpoint: u64 = lo + (hi - lo) / 2;
+        if midpoint >= keys.len { return value; }
         let key: u64 = keys[midpoint];
-        let updated: UnicodeMappingSearch = match select(active, 1, 0) {
-            0 => state,
-            _ => match select(value < key, 1, 0) {
-                1 => UnicodeMappingSearch { ..state, high: midpoint },
-                _ => match select(value > key, 1, 0) {
-                    1 => UnicodeMappingSearch { ..state, low: midpoint + 1 },
-                    _ => UnicodeMappingSearch { ..state, found: true, mapped: mapped[midpoint] }
-                }
-            }
+        if key == value {
+            if midpoint >= mapped.len { return value; }
+            return mapped[midpoint];
+        }
+        let updated: UnicodeMappingSearch = match select(value < key, 1, 0) {
+            1 => UnicodeMappingSearch { ..state, high: midpoint },
+            _ => UnicodeMappingSearch { ..state, low: midpoint + 1 }
         };
         next state = updated;
     }
@@ -96,23 +97,33 @@ let count: u64 = select(second == 0, 1, select(third == 0, 2, 3));
 return LowercaseScalar { first: first, second: second, third: third, count: count };
 }
 fn unicode_case_property_lookup<N: Nat>(starts: [u64; up_to N], ends: [u64; up_to N], properties: [u64; up_to N], value: u64) -> (result: u64) {
-let initial: UnicodeMappingSearch = UnicodeMappingSearch { low: 0, high: starts.len, found: false, mapped: 0 };
-iterate step up_to 12 carrying state: UnicodeMappingSearch = initial {
-let active: bool = state.low < state.high && !state.found;
-let midpoint: u64 = select(active, (state.low + state.high) / 2, 0);
-let start: u64 = starts[midpoint];
-let updated: UnicodeMappingSearch = match select(active, 1, 0) {
-0 => state,
-_ => match select(value < start, 1, 0) {
-1 => UnicodeMappingSearch { ..state, high: midpoint },
-_ => UnicodeMappingSearch { ..state, low: midpoint + 1, mapped: midpoint + 1 }
-}
-};
-next state = updated;
-}
-let has_candidate: bool = state.mapped > 0;
-let candidate: u64 = select(has_candidate, state.mapped - 1, 0);
-return select(has_candidate && value <= ends[candidate], properties[candidate], 0);
+    let initial: UnicodeMappingSearch = UnicodeMappingSearch { low: 0, high: starts.len, found: false, mapped: 0 };
+    iterate step up_to 12 carrying state: UnicodeMappingSearch = initial {
+        let lo: u64 = state.low;
+        let hi: u64 = state.high;
+        if lo >= hi {
+            if lo == 0 { return 0; }
+            let candidate: u64 = lo - 1;
+            if candidate >= ends.len { return 0; }
+            if candidate >= properties.len { return 0; }
+            if value > ends[candidate] { return 0; }
+            return properties[candidate];
+        }
+        let midpoint: u64 = lo + (hi - lo) / 2;
+        if midpoint >= starts.len { return 0; }
+        let updated: UnicodeMappingSearch = match select(value < starts[midpoint], 1, 0) {
+            1 => UnicodeMappingSearch { ..state, high: midpoint },
+            _ => UnicodeMappingSearch { ..state, low: midpoint + 1 }
+        };
+        next state = updated;
+    }
+    let insertion: u64 = state.low;
+    if insertion == 0 { return 0; }
+    let candidate: u64 = insertion - 1;
+    if candidate >= ends.len { return 0; }
+    if candidate >= properties.len { return 0; }
+    if value > ends[candidate] { return 0; }
+    return properties[candidate];
 }
 fn is_cased_scalar(value: u64) -> (result: bool) { return unicode_case_properties(value) % 2 == 1; }
 fn is_case_ignorable_scalar(value: u64) -> (result: bool) { return (unicode_case_properties(value) / 2) % 2 == 1; }

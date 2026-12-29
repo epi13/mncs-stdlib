@@ -13,6 +13,22 @@ use mncs.std.utf8_scalar.v1 as utf;
 use mncs.std.text_utf8.v1 as text;
 
 fn scalar_boundaries() -> (result: bool) {
+    let keys: [u64; up_to 3] = [2, 5, 9];
+    let mapped: [u64; up_to 3] = [4, 7, 11];
+    let empty: [u64; up_to 3] = [];
+    if text.unicode_mapping_lookup<3>(empty, empty, 8) != 8 { return false; }
+    if text.unicode_mapping_lookup<3>(keys, empty, 5) != 5 { return false; }
+    if text.unicode_mapping_lookup<3>(keys, mapped, 2) != 4 { return false; }
+    if text.unicode_mapping_lookup<3>(keys, mapped, 9) != 11 { return false; }
+    if text.unicode_mapping_lookup<3>(keys, mapped, 6) != 6 { return false; }
+    let ends: [u64; up_to 3] = [3, 6, 10];
+    if text.unicode_case_property_lookup<3>(empty, empty, empty, 1) != 0 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, ends, mapped, 1) != 0 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, ends, mapped, 3) != 4 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, ends, mapped, 4) != 0 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, ends, mapped, 10) != 11 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, ends, empty, 5) != 0 { return false; }
+    if text.unicode_case_property_lookup<3>(keys, empty, mapped, 5) != 0 { return false; }
     let encoded: [byte; up_to 8] = [65, 240, 159, 152, 128];
     let full: utf.ScalarStep = utf.step_scalar_generic<8>(encoded, 5, 1);
     let short: utf.ScalarStep = utf.step_scalar_generic<8>(encoded, 4, 1);
