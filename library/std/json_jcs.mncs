@@ -424,8 +424,10 @@ fn raw_value<N: Nat>(w: JcsWriter, raw: [byte; N], raw_length: u64) -> (result: 
 }
 
 fn digit_step(w: JcsWriter, st: Digits) -> (result: JcsWriter) {
-    let digit: u64 = st.rest / st.div;
-    let significant: bool = st.started || digit != 0 || st.div == 1;
+    let divisor: u64 = st.div;
+    if divisor == 0 { return poison(w); }
+    let digit: u64 = st.rest / divisor;
+    let significant: bool = st.started || digit != 0 || divisor == 1;
     if significant {
         let zero_glyph: u64 = 48;
         return put(w, (digit +% zero_glyph) as byte);
@@ -434,10 +436,12 @@ fn digit_step(w: JcsWriter, st: Digits) -> (result: JcsWriter) {
 }
 
 fn digit_state(st: Digits) -> (result: Digits) {
+    let divisor: u64 = st.div;
+    if divisor == 0 { return st; }
     return Digits {
-        rest: st.rest % st.div,
-        div: st.div / 10,
-        started: st.started || (st.rest / st.div) != 0 || st.div == 1
+        rest: st.rest % divisor,
+        div: divisor / 10,
+        started: st.started || (st.rest / divisor) != 0 || divisor == 1
     };
 }
 
@@ -522,34 +526,47 @@ fn scalar_to_utf16(scalar: u32) -> (result: Utf16Unit) {
 
 // Decode one UTF-8 scalar directly from an exact `[byte; N]` buffer at `at`.
 fn step_scalar_exact<N: Nat>(buf: [byte; N], limit: u64, at: u64) -> (result: utf8s.ScalarStep) {
-    let window: u64 = select(limit <= buf.len, limit, buf.len);
-    if at >= window {
+    if at >= limit { return utf8s.ScalarStep { scalar: 0, next: at, valid: false }; }
+    if at >= buf.len {
         return utf8s.ScalarStep { scalar: 0, next: at, valid: false };
     }
-    let b0: u64 = buf[at] as u64;
+    let lead: byte = buf[at];
+    let b0: u64 = lead as u64;
+    let p1: u64 = at + 1;
     if b0 < 128 {
-        return utf8s.ScalarStep { scalar: b0 as u32, next: at +% 1, valid: true };
+        return utf8s.ScalarStep { scalar: b0 as u32, next: p1, valid: true };
     }
-    let need: u64 = utf8p.utf8_lead_need(buf[at]) as u64;
-    if need == 1 && at +% 1 < window {
-        let b1: u64 = buf[at +% 1] as u64;
-        let cp: u64 = (b0 -% 192) *% 64 +% (b1 % 64);
-        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 2, valid: true };
+    let bad: utf8s.ScalarStep = utf8s.ScalarStep { scalar: 0, next: p1, valid: false };
+    let need: byte = utf8p.utf8_lead_need(lead);
+    if need == 0 { return bad; }
+    if p1 >= limit { return bad; }
+    if p1 >= buf.len { return bad; }
+    let first: byte = buf[p1];
+    if !utf8p.utf8_first_continuation_valid(lead, first) { return bad; }
+    let b1: u64 = (first as u64) % 64;
+    let p2: u64 = p1 + 1;
+    // The lead contributes 5, 4 or 3 payload bits. Each continuation adds 6.
+    if need == 1 {
+        let pair: u64 = (b0 % 32) * 64 + b1;
+        return utf8s.ScalarStep { scalar: pair as u32, next: p2, valid: true };
     }
-    if need == 2 && at +% 2 < window {
-        let b1: u64 = buf[at +% 1] as u64;
-        let b2: u64 = buf[at +% 2] as u64;
-        let cp: u64 = (b0 -% 224) *% 4096 +% (b1 % 64) *% 64 +% (b2 % 64);
-        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 3, valid: true };
+    if p2 >= limit { return bad; }
+    if p2 >= buf.len { return bad; }
+    let second: byte = buf[p2];
+    if !utf8p.is_utf8_continuation(second) { return bad; }
+    let b2: u64 = (second as u64) % 64;
+    let p3: u64 = p2 + 1;
+    if need == 2 {
+        let triple: u64 = (b0 % 16) * 4096 + b1 * 64 + b2;
+        return utf8s.ScalarStep { scalar: triple as u32, next: p3, valid: true };
     }
-    if need == 3 && at +% 3 < window {
-        let c1: u64 = buf[at +% 1] as u64;
-        let c2: u64 = buf[at +% 2] as u64;
-        let c3: u64 = buf[at +% 3] as u64;
-        let cp: u64 = (b0 -% 240) *% 262144 +% (c1 % 64) *% 4096 +% (c2 % 64) *% 64 +% (c3 % 64);
-        return utf8s.ScalarStep { scalar: cp as u32, next: at +% 4, valid: true };
-    }
-    return utf8s.ScalarStep { scalar: 0, next: at +% 1, valid: false };
+    if p3 >= limit { return bad; }
+    if p3 >= buf.len { return bad; }
+    let third: byte = buf[p3];
+    if !utf8p.is_utf8_continuation(third) { return bad; }
+    let b3: u64 = (third as u64) % 64;
+    let wide: u64 = (b0 % 8) * 262144 + b1 * 4096 + b2 * 64 + b3;
+    return utf8s.ScalarStep { scalar: wide as u32, next: p3 + 1, valid: true };
 }
 
 fn compare_utf16_step<N: Nat>(
@@ -667,7 +684,8 @@ fn field_raw(k: [byte; 64], k_len: u64, raw: [byte; 128], raw_len: u64) -> (resu
 }
 
 fn copy_byte128_step(out: [byte; 128], i: u64, w: JcsWriter) -> (result: [byte; 128]) {
-    if i < w.len && i < 4096 {
+    if i >= out.len { return out; }
+    if i < w.len {
         return replace(out, i, w.buf[i]);
     }
     return out;
@@ -698,8 +716,14 @@ fn min_field_pos_step<K: Nat>(
     order: [u64; 32]
 ) -> (result: u64) {
     if cand > start && cand < count {
-        let fa: JcsField = fields[order[cand]];
-        let fb: JcsField = fields[order[best]];
+        if cand >= order.len { return best; }
+        if best >= order.len { return best; }
+        let left: u64 = order[cand];
+        let right: u64 = order[best];
+        if left >= fields.len { return best; }
+        if right >= fields.len { return best; }
+        let fa: JcsField = fields[left];
+        let fb: JcsField = fields[right];
         let cmp: KeyCompareOut = compare_utf16_keys(fa.key, fa.key_len, fb.key, fb.key_len);
         if cmp.order < 0 {
             return cand;
@@ -728,7 +752,9 @@ fn sort_order_step<K: Nat>(
     fields: [JcsField; K]
 ) -> (result: [u64; 32]) {
     if at < count {
+        if at >= sorted.len { return sorted; }
         let best: u64 = find_min_field_pos(fields, sorted, at, count);
+        if best >= sorted.len { return sorted; }
         if best != at {
             let va: u64 = sorted[at];
             let vb: u64 = sorted[best];
@@ -745,11 +771,20 @@ fn check_unique_step<K: Nat>(
     sorted: [u64; 32],
     fields: [JcsField; K]
 ) -> (result: bool) {
-    if !unique || i +% 1 >= count {
-        return unique;
-    }
-    let fa: JcsField = fields[sorted[i]];
-    let fb: JcsField = fields[sorted[i +% 1]];
+    if !unique { return false; }
+    if count > sorted.len { return false; }
+    if count > fields.len { return false; }
+    if i >= count { return true; }
+    if i >= sorted.len { return false; }
+    let following: u64 = i + 1;
+    if following >= count { return true; }
+    if following >= sorted.len { return false; }
+    let left: u64 = sorted[i];
+    let right: u64 = sorted[following];
+    if left >= fields.len { return false; }
+    if right >= fields.len { return false; }
+    let fa: JcsField = fields[left];
+    let fb: JcsField = fields[right];
     let cmp: KeyCompareOut = compare_utf16_keys(fa.key, fa.key_len, fb.key, fb.key_len);
     return cmp.valid && cmp.order < 0;
 }
@@ -784,7 +819,10 @@ fn emit_sorted_field_step<K: Nat>(
     fields: [JcsField; K]
 ) -> (result: JcsWriter) {
     if i < count && acc.ok {
-        let f: JcsField = fields[sorted[i]];
+        if i >= sorted.len { return poison(acc); }
+        let index: u64 = sorted[i];
+        if index >= fields.len { return poison(acc); }
+        let f: JcsField = fields[index];
         let keyed: JcsWriter = key(acc, f.key, f.key_len);
         return emit_field_value(keyed, f);
     }
@@ -792,6 +830,7 @@ fn emit_sorted_field_step<K: Nat>(
 }
 
 fn init_order_step(perm: [u64; 32], i: u64, count: u64) -> (result: [u64; 32]) {
+    if i >= perm.len { return perm; }
     if i < count {
         return replace(perm, i, i);
     }
@@ -845,7 +884,8 @@ record JcsProbeOut {
 }
 
 fn copy_byte256_step(out: [byte; 256], i: u64, w: JcsWriter) -> (result: [byte; 256]) {
-    if i < w.len && i < 4096 {
+    if i >= out.len { return out; }
+    if i < w.len {
         return replace(out, i, w.buf[i]);
     }
     return out;

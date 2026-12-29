@@ -10,7 +10,25 @@ use mncs.std.byte_search.v1 as bsearch;
 use mncs.std.platform.v1 as std_plat;
 
 use mncs.std.utf8_scalar.v1 as utf;
+use mncs.std.json_jcs.v1 as jcs;
 use mncs.std.text_utf8.v1 as text;
+
+fn jcs_boundaries() -> (result: bool) {
+    let a: jcs.JcsField = jcs.field_null([97; 64], 1);
+    let b: jcs.JcsField = jcs.field_null([98; 64], 1);
+    let fields: [jcs.JcsField; 2] = [b, a];
+    let sorted: jcs.JcsWriter = jcs.emit_sorted_object<2>(jcs.open(), fields, 2);
+    if !sorted.ok || sorted.len != 19 || sorted.buf[2] != 97 || sorted.buf[11] != 98 { return false; }
+    if jcs.emit_sorted_object<2>(jcs.open(), [a, a], 2).ok { return false; }
+    if jcs.emit_sorted_object<2>(jcs.open(), fields, 3).ok { return false; }
+    if jcs.check_unique_step<2>(true, 0, 2, [99; 32], fields) { return false; }
+    let encoded: [byte; 4] = [240, 159, 152, 128];
+    let full: utf.ScalarStep = jcs.step_scalar_exact<4>(encoded, 4, 0);
+    if !full.valid || full.scalar != 128512 || full.next != 4 { return false; }
+    if jcs.step_scalar_exact<4>(encoded, 3, 0).valid { return false; }
+    if jcs.step_scalar_exact<2>([226, 130], 99, 0).valid { return false; }
+    return !jcs.step_scalar_exact<3>([237, 160, 128], 3, 0).valid;
+}
 
 fn scalar_boundaries() -> (result: bool) {
     let keys: [u64; up_to 3] = [2, 5, 9];
@@ -78,7 +96,7 @@ test sha256_nist_vectors_and_decimal_search() -> (result: TestResult) {
     return from_assertion(equals_bool(
         true,
         nist_ok && decimal.accepted(parsed) && parsed.value == 4296 && !decimal.accepted(bad_p)
-            && found.count == 1 && found.first == 5 && v_ok && scalar_boundaries(),
+            && found.count == 1 && found.first == 5 && v_ok && scalar_boundaries() && jcs_boundaries(),
         40201
     ));
 }
