@@ -9,6 +9,32 @@ use mncs.std.decimal.v1 as decimal;
 use mncs.std.byte_search.v1 as bsearch;
 use mncs.std.platform.v1 as std_plat;
 
+use mncs.std.utf8_scalar.v1 as utf;
+use mncs.std.text_utf8.v1 as text;
+
+fn scalar_boundaries() -> (result: bool) {
+    let encoded: [byte; up_to 8] = [65, 240, 159, 152, 128];
+    let full: utf.ScalarStep = utf.step_scalar_generic<8>(encoded, 5, 1);
+    let short: utf.ScalarStep = utf.step_scalar_generic<8>(encoded, 4, 1);
+    let past: utf.ScalarStep = utf.step_scalar_generic<8>(encoded, 100, 5);
+    let truncated: [byte; up_to 8] = [226, 130];
+    let cut: utf.ScalarStep = utf.step_scalar_generic<8>(truncated, 100, 0);
+    let invalid: [byte; up_to 8] = [237, 160, 128];
+    let surrogate: utf.ScalarStep = utf.step_scalar_generic<8>(invalid, 3, 0);
+    let start: text.LowercaseBuild = text.LowercaseBuild {
+        input_offset: 0, bytes: [0; 192], output_length: 188, valid: true
+    };
+    let exact: text.LowercaseBuild = text.append_lowercase_scalar(start, 128512);
+    let beyond: text.LowercaseBuild = text.append_lowercase_scalar(exact, 97);
+    let corrupt: text.LowercaseBuild = text.LowercaseBuild { ..start, output_length: 18446744073709551615 };
+    let rejected: text.LowercaseBuild = text.append_lowercase_scalar(corrupt, 97);
+    return full.valid && full.scalar == 128512 && full.next == 5
+        && !short.valid && short.next == 2 && !past.valid && past.next == 5
+        && !cut.valid && cut.next == 1 && !surrogate.valid && surrogate.next == 1
+        && exact.valid && exact.output_length == 192 && exact.bytes[188] == 240
+        && exact.bytes[191] == 128 && !beyond.valid && !rejected.valid;
+}
+
 test sha256_nist_vectors_and_decimal_search() -> (result: TestResult) {
     // NIST FIPS 180-4 SHA-256("abc") = ba7816bf8f01cfea414140de5dae2223...
     let abc: [byte; up_to 1024] = [97, 98, 99];
@@ -36,7 +62,7 @@ test sha256_nist_vectors_and_decimal_search() -> (result: TestResult) {
     return from_assertion(equals_bool(
         true,
         nist_ok && decimal.accepted(parsed) && parsed.value == 4296 && !decimal.accepted(bad_p)
-            && found.count == 1 && found.first == 5 && v_ok,
+            && found.count == 1 && found.first == 5 && v_ok && scalar_boundaries(),
         40201
     ));
 }

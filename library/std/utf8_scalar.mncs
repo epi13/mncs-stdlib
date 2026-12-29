@@ -17,61 +17,47 @@ record ScalarStep { scalar: u32, next: u64, valid: bool }
 // `valid = false` with `next = at + 1` so callers always make progress;
 // `at` past the window yields `valid = false` with `next = at`.
 fn step_scalar_generic<N: Nat>(view: [byte; up_to N], view_length: u64, at: u64) -> (result: ScalarStep) {
-    let window: u64 = select(view_length <= view.len, view_length, view.len);
-    if at >= window {
+    if at >= view_length { return ScalarStep { scalar: 0, next: at, valid: false }; }
+    if at >= view.len {
         return ScalarStep { scalar: 0, next: at, valid: false };
     }
-    let b0: u64 = view[at] as u64;
+    let lead: byte = view[at];
+    let b0: u64 = lead as u64;
+    let p1: u64 = at + 1;
     if b0 < 128 {
-        return ScalarStep { scalar: b0 as u32, next: at + 1, valid: true };
+        return ScalarStep { scalar: b0 as u32, next: p1, valid: true };
     }
-    let need: u64 = utf8_lead_need(view[at]) as u64;
-    if need == 0 {
-        return ScalarStep { scalar: 0, next: at + 1, valid: false };
-    }
+    let bad: ScalarStep = ScalarStep { scalar: 0, next: p1, valid: false };
+    let need: byte = utf8_lead_need(lead);
+    if need == 0 { return bad; }
+    if p1 >= view_length { return bad; }
+    if p1 >= view.len { return bad; }
+    let first: byte = view[p1];
+    if !utf8_first_continuation_valid(lead, first) { return bad; }
+    let b1: u64 = (first as u64) % 64;
+    let p2: u64 = p1 + 1;
+    // The lead contributes 5, 4 or 3 payload bits. Each continuation adds 6.
     if need == 1 {
-        if at + 1 >= window {
-            return ScalarStep { scalar: 0, next: at + 1, valid: false };
-        }
-        let b1: u64 = view[at + 1] as u64;
-        if !utf8_first_continuation_valid(view[at], view[at + 1]) {
-            return ScalarStep { scalar: 0, next: at + 1, valid: false };
-        }
-        let scalar: u64 = (b0 - 192) * 64 + b1 % 64;
-        return ScalarStep { scalar: scalar as u32, next: at + 2, valid: true };
+        let pair: u64 = (b0 % 32) * 64 + b1;
+        return ScalarStep { scalar: pair as u32, next: p2, valid: true };
     }
+    if p2 >= view_length { return bad; }
+    if p2 >= view.len { return bad; }
+    let second: byte = view[p2];
+    if !is_utf8_continuation(second) { return bad; }
+    let b2: u64 = (second as u64) % 64;
+    let p3: u64 = p2 + 1;
     if need == 2 {
-        if at + 2 >= window {
-            return ScalarStep { scalar: 0, next: at + 1, valid: false };
-        }
-        if !utf8_first_continuation_valid(view[at], view[at + 1]) {
-            return ScalarStep { scalar: 0, next: at + 1, valid: false };
-        }
-        let b1: u64 = view[at + 1] as u64;
-        let b2: u64 = view[at + 2] as u64;
-        if !is_utf8_continuation(view[at + 2]) {
-            return ScalarStep { scalar: 0, next: at + 1, valid: false };
-        }
-        let scalar: u64 = (b0 - 224) * 4096 + (b1 % 64) * 64 + b2 % 64;
-        return ScalarStep { scalar: scalar as u32, next: at + 3, valid: true };
+        let triple: u64 = (b0 % 16) * 4096 + b1 * 64 + b2;
+        return ScalarStep { scalar: triple as u32, next: p3, valid: true };
     }
-    if at + 3 >= window {
-        return ScalarStep { scalar: 0, next: at + 1, valid: false };
-    }
-    if !utf8_first_continuation_valid(view[at], view[at + 1]) {
-        return ScalarStep { scalar: 0, next: at + 1, valid: false };
-    }
-    let c1: u64 = view[at + 1] as u64;
-    let c2: u64 = view[at + 2] as u64;
-    let c3: u64 = view[at + 3] as u64;
-    if !is_utf8_continuation(view[at + 2]) {
-        return ScalarStep { scalar: 0, next: at + 1, valid: false };
-    }
-    if !is_utf8_continuation(view[at + 3]) {
-        return ScalarStep { scalar: 0, next: at + 1, valid: false };
-    }
-    let wide: u64 = (b0 - 240) * 262144 + (c1 % 64) * 4096 + (c2 % 64) * 64 + c3 % 64;
-    return ScalarStep { scalar: wide as u32, next: at + 4, valid: true };
+    if p3 >= view_length { return bad; }
+    if p3 >= view.len { return bad; }
+    let third: byte = view[p3];
+    if !is_utf8_continuation(third) { return bad; }
+    let b3: u64 = (third as u64) % 64;
+    let wide: u64 = (b0 % 8) * 262144 + b1 * 4096 + b2 * 64 + b3;
+    return ScalarStep { scalar: wide as u32, next: p3 + 1, valid: true };
 }
 
 // Classify one Unicode scalar using the Unicode White_Space property.

@@ -722,50 +722,51 @@ fn append_lowercase_scalar(state: LowercaseBuild, scalar: u64) -> (result: Lower
     if !state.valid || scalar > 1114111 || (scalar >= 55296 && scalar <= 57343) {
         return LowercaseBuild { ..state, valid: false };
     }
+    let pos: u64 = state.output_length;
     if scalar <= 127 {
-        if state.output_length + 1 > 192 { return LowercaseBuild { ..state, valid: false }; }
+        if pos > 191 { return LowercaseBuild { ..state, valid: false }; }
         return LowercaseBuild {
             ..state,
-            bytes: replace(state.bytes, state.output_length, scalar as byte),
-            output_length: state.output_length + 1
+            bytes: replace(state.bytes, pos, scalar as byte),
+            output_length: pos + 1
         };
     }
     if scalar <= 2047 {
-        if state.output_length + 2 > 192 { return LowercaseBuild { ..state, valid: false }; }
+        if pos > 190 { return LowercaseBuild { ..state, valid: false }; }
         let first: byte = (192 + scalar / 64) as byte;
         let second: byte = (128 + scalar % 64) as byte;
-        let with_first: [byte; 192] = replace(state.bytes, state.output_length, first);
+        let with_first: [byte; 192] = replace(state.bytes, pos, first);
         return LowercaseBuild {
             ..state,
-            bytes: replace(with_first, state.output_length + 1, second),
-            output_length: state.output_length + 2
+            bytes: replace(with_first, pos + 1, second),
+            output_length: pos + 2
         };
     }
     if scalar <= 65535 {
-        if state.output_length + 3 > 192 { return LowercaseBuild { ..state, valid: false }; }
+        if pos > 189 { return LowercaseBuild { ..state, valid: false }; }
         let first: byte = (224 + scalar / 4096) as byte;
         let second: byte = (128 + (scalar / 64) % 64) as byte;
         let third: byte = (128 + scalar % 64) as byte;
-        let with_first: [byte; 192] = replace(state.bytes, state.output_length, first);
-        let with_second: [byte; 192] = replace(with_first, state.output_length + 1, second);
+        let with_first: [byte; 192] = replace(state.bytes, pos, first);
+        let with_second: [byte; 192] = replace(with_first, pos + 1, second);
         return LowercaseBuild {
             ..state,
-            bytes: replace(with_second, state.output_length + 2, third),
-            output_length: state.output_length + 3
+            bytes: replace(with_second, pos + 2, third),
+            output_length: pos + 3
         };
     }
-    if state.output_length + 4 > 192 { return LowercaseBuild { ..state, valid: false }; }
+    if pos > 188 { return LowercaseBuild { ..state, valid: false }; }
     let first: byte = (240 + scalar / 262144) as byte;
     let second: byte = (128 + (scalar / 4096) % 64) as byte;
     let third: byte = (128 + (scalar / 64) % 64) as byte;
     let fourth: byte = (128 + scalar % 64) as byte;
-    let with_first: [byte; 192] = replace(state.bytes, state.output_length, first);
-    let with_second: [byte; 192] = replace(with_first, state.output_length + 1, second);
-    let with_third: [byte; 192] = replace(with_second, state.output_length + 2, third);
+    let with_first: [byte; 192] = replace(state.bytes, pos, first);
+    let with_second: [byte; 192] = replace(with_first, pos + 1, second);
+    let with_third: [byte; 192] = replace(with_second, pos + 2, third);
     return LowercaseBuild {
         ..state,
-        bytes: replace(with_third, state.output_length + 3, fourth),
-        output_length: state.output_length + 4
+        bytes: replace(with_third, pos + 3, fourth),
+        output_length: pos + 4
     };
 }
 
