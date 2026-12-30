@@ -65,6 +65,8 @@ jobs:
           jq -se 'length == 4 and (map(.summary.passed) | add) == 7 and all(.[];
             .verdict == "PASS" and .summary.passed == .selection.available_test_count
             and .execution.fallback == false and .execution.host_subprocesses == 0)' target/*.json
+          "$cli" test tests/native/binder_scope_tests.mncs --library library --library ../mncs-test/native --step-budget 128000000 --format json > target/binder-scope.json
+          jq -e '.verdict == "PASS" and .summary.passed == 8 and .selection.available_test_count == 8 and .execution.fallback == false and .execution.host_subprocesses == 0' target/binder-scope.json
           "$cli" run-launcher bin/mncs-stdlib verify-bundle
           "$cli" run-launcher bin/mncs-stdlib compatible 0.18 | jq -e '.compatible == false'
           "$cli" run-launcher bin/mncs-stdlib compatible 0.19 | jq -e '.compatible == true'

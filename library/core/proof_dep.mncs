@@ -1261,13 +1261,19 @@ fn ne_step(st: NEState, cells: [Cell; 32], total: i64, lane: [Cell; 32]) -> (res
     return ne_apply(burning, lane);
 }
 
+// A nested binder may return a closure. Keep its environment alongside the value.
+fn eval_state(cells: [Cell; 32], total: i64, term: i64, env: i64, epar: [i64; 64], elevel: [i64; 64], evalue: [i64; 64], ebump: i64, pool: VPool, lane: [Cell; 32]) -> (result: NEState) {
+    iterate k over lane carrying st: NEState = initial_nestate(term, env, epar, elevel, evalue, ebump, pool) {
+        next st = ne_step(st, cells, total, lane);
+    }
+    return st;
+}
+
 fn neval(cells: [Cell; 32], total: i64, term: i64, env: i64, epar: [i64; 64], elevel: [i64; 64], evalue: [i64; 64], ebump: i64, pool: VPool, lane: [Cell; 32]) -> (result: NEval) {
     if term < 0 || term >= total || env < 0 || env >= 64 {
         return NEval { pool: pool, id: (0 - 1), status: 2 };
     }
-    iterate k over lane carrying st: NEState = initial_nestate(term, env, epar, elevel, evalue, ebump, pool) {
-        next st = ne_step(st, cells, total, lane);
-    }
+    let st: NEState = eval_state(cells, total, term, env, epar, elevel, evalue, ebump, pool, lane);
     if st.status == 0 {
         return NEval { pool: st.pool, id: (0 - 1), status: 2 };
     }
@@ -1279,12 +1285,15 @@ fn neval(cells: [Cell; 32], total: i64, term: i64, env: i64, epar: [i64; 64], el
 
 // Definitional equality: structural comparison of weak-head values with an
 // explicit pair stack. Literals compare by integer reading; binders compare
-// domains then codomains under a shared fresh neutral (`32 + stack depth`,
+// domains then codomains under a shared fresh neutral (`32 + next pool slot`,
 // disjoint from every buffer level by construction); everything undecided
 // (proof opacity, stack overflow, unfinished work) is UNKNOWN, never PASS.
 // Cross-tag mismatch of weak-head forms is FAIL: both sides are fully
 // reduced, so difference is decided.
+// Scope is private to one comparison. Both sides and all pending pairs
+// share an append-only environment so captured indices remain stable.
 record DEState {
+    scope: EExt,
     n: i64,
     pa: [i64; 8], pb: [i64; 8],
     verdict: i64, halted: bool,
@@ -1293,8 +1302,8 @@ record DEState {
 
 record DefRes { pool: VPool, verdict: i64 }
 
-fn initial_destate(pool: VPool, a: i64, b: i64) -> (result: DEState) {
-    return DEState {
+fn initial_destate(pool: VPool, a: i64, b: i64, scope: EExt) -> (result: DEState) {
+    return DEState { scope: scope,
         n: 1,
         pa: [a, (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1)],
         pb: [b, (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1)],
@@ -1306,7 +1315,7 @@ fn initial_destate(pool: VPool, a: i64, b: i64) -> (result: DEState) {
 fn de_push(st: DEState, a: i64, b: i64) -> (result: DEState) {
     let full: bool = st.n < 0 || st.n >= 8;
     let slot: u64 = (select(full, 0, st.n)) as u64;
-    return DEState {
+    return DEState { scope: st.scope,
         n: select(full, st.n, st.n +% 1),
         pa: replace(st.pa, slot, select(full, (0 - 1), a)),
         pb: replace(st.pb, slot, select(full, (0 - 1), b)),
@@ -1321,21 +1330,21 @@ fn de_step(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: 
         return st;
     }
     if st.n <= 0 {
-        return DEState {
+        return DEState { scope: st.scope,
             n: 0, pa: st.pa, pb: st.pb, verdict: st.verdict, halted: true, pool: st.pool
         };
     }
     let slot: u64 = ((st.n -% 1)) as u64;
     let x: i64 = st.pa[slot];
     let y: i64 = st.pb[slot];
-    let rest: DEState = DEState {
+    let rest: DEState = DEState { scope: st.scope,
         n: st.n -% 1, pa: st.pa, pb: st.pb, verdict: st.verdict, halted: st.halted, pool: st.pool
     };
     if x == y && x >= 0 {
         return rest;
     }
     if x < 0 || y < 0 {
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 2, halted: true, pool: rest.pool
         };
     }
@@ -1349,13 +1358,13 @@ fn de_step(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: 
             if ix == iy {
                 return rest;
             }
-            return DEState {
+            return DEState { scope: st.scope,
                 n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 1, halted: true, pool: rest.pool
             };
         }
     }
     if tx != ty {
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 1, halted: true, pool: rest.pool
         };
     }
@@ -1364,7 +1373,7 @@ fn de_step(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: 
         if same {
             return rest;
         }
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 1, halted: true, pool: rest.pool
         };
     }
@@ -1376,17 +1385,17 @@ fn de_step(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: 
         if same {
             return rest;
         }
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 1, halted: true, pool: rest.pool
         };
     }
     if tx == 12 {
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 2, halted: true, pool: rest.pool
         };
     }
     if tx == 0 {
-        return DEState {
+        return DEState { scope: st.scope,
             n: rest.n, pa: rest.pa, pb: rest.pb, verdict: 1, halted: true, pool: rest.pool
         };
     }
@@ -1417,7 +1426,7 @@ fn de_children(st: DEState, x: i64, y: i64, tag: i64) -> (result: DEState) {
         let s1: DEState = de_push(s2, vcn_at(s2.pool, x, 1, true), vcn_at(s2.pool, y, 1, true));
         return de_push(s1, vcn_at(s1.pool, x, 0, true), vcn_at(s1.pool, y, 0, true));
     }
-    return DEState {
+    return DEState { scope: st.scope,
         n: st.n, pa: st.pa, pb: st.pb, verdict: 1, halted: true, pool: st.pool
     };
 }
@@ -1442,32 +1451,31 @@ fn eenv_extend(epar: [i64; 64], elevel: [i64; 64], evalue: [i64; 64], ebump: i64
 // level disjoint from the buffer). Term-form codomains evaluate under the
 // extended environment; value-form codomains (from `Lam`) substitute at the
 // value level. Either side may use either form.
-record CODRes { pool: VPool, id: i64, ok: bool }
+record CODRes { scope: EExt, pool: VPool, id: i64, ok: bool }
 
 fn de_cod(pool: VPool, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: [i64; 64], evalue: [i64; 64], ebump: i64, lane: [Cell; 32], vpi: i64, lvl: i64, neutral: i64) -> (result: CODRes) {
-    let bad: CODRes = CODRes { pool: pool, id: (0 - 1), ok: false };
+    let scope: EExt = EExt { epar: epar, elevel: elevel, evalue: evalue, ebump: ebump, env: 0, ok: true };
+    let bad: CODRes = CODRes { scope: scope, pool: pool, id: (0 - 1), ok: false };
     let bterm: i64 = vcn_at(pool, vpi, 1, true);
     let benv: i64 = vcn_at(pool, vpi, 2, true);
     if bterm == (0 - 2) {
-        let sub: VSRes = vsubst(pool, benv, lvl, neutral, lane);
+        let sub: VSRes = vsubst(pool, benv, lvl, neutral, lane, scope);
         if sub.status != 0 || sub.id < 0 {
-            return CODRes { pool: sub.pool, id: (0 - 1), ok: false };
+            return CODRes { scope: scope, pool: sub.pool, id: (0 - 1), ok: false };
         }
-        return CODRes { pool: sub.pool, id: sub.id, ok: true };
+        return CODRes { scope: sub.scope, pool: sub.pool, id: sub.id, ok: true };
     }
     let ext: EExt = eenv_extend(epar, elevel, evalue, ebump, benv, lvl, neutral);
-    if bnot(ext.ok) {
-        return bad;
+    if bnot(ext.ok) || bterm < 0 || bterm >= total { return bad; }
+    let eva: NEState = eval_state(cells, total, bterm, ext.env, ext.epar, ext.elevel, ext.evalue, ext.ebump, pool, lane);
+    if eva.status != 1 || eva.fval < 0 {
+        return CODRes { scope: scope, pool: eva.pool, id: (0 - 1), ok: false };
     }
-    let eva: NEval = neval(cells, total, bterm, ext.env, ext.epar, ext.elevel, ext.evalue, ext.ebump, pool, lane);
-    if eva.status != 0 || eva.id < 0 {
-        return CODRes { pool: eva.pool, id: (0 - 1), ok: false };
-    }
-    return CODRes { pool: eva.pool, id: eva.id, ok: true };
+    return CODRes { scope: EExt { epar: eva.epar, elevel: eva.elevel, evalue: eva.evalue, ebump: eva.ebump, env: ext.env, ok: true }, pool: eva.pool, id: eva.fval, ok: true };
 }
 
 fn de_pi_pair(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: [i64; 64], evalue: [i64; 64], ebump: i64, lane: [Cell; 32], x: i64, y: i64) -> (result: DEState) {
-    let stuck: DEState = DEState {
+    let stuck: DEState = DEState { scope: st.scope,
         n: st.n, pa: st.pa, pb: st.pb, verdict: 2, halted: true, pool: st.pool
     };
     let lvl_a: i64 = vcn_at(st.pool, x, 3, true);
@@ -1475,24 +1483,25 @@ fn de_pi_pair(st: DEState, cells: [Cell; 32], total: i64, epar: [i64; 64], eleve
     if lvl_a < 0 || lvl_b < 0 {
         return stuck;
     }
-    let level: i64 = select(lvl_a == lvl_b, lvl_a, 32 +% st.n);
+    // A popped pair can reuse its parent's stack depth. Pool allocation is monotone.
+    let level: i64 = select(lvl_a == lvl_b, lvl_a, 32 +% st.pool.bump);
     let made: VAlloc = valloc(st.pool, 6, level, 0, 0, 0);
     if made.id < 0 {
         return stuck;
     }
     let ca: CODRes = de_cod(made.pool, cells, total, epar, elevel, evalue, ebump, lane, x, lvl_a, made.id);
     if bnot(ca.ok) {
-        return DEState {
+        return DEState { scope: st.scope,
             n: st.n, pa: st.pa, pb: st.pb, verdict: 2, halted: true, pool: ca.pool
         };
     }
-    let cb: CODRes = de_cod(ca.pool, cells, total, epar, elevel, evalue, ebump, lane, y, lvl_b, made.id);
+    let cb: CODRes = de_cod(ca.pool, cells, total, ca.scope.epar, ca.scope.elevel, ca.scope.evalue, ca.scope.ebump, lane, y, lvl_b, made.id);
     if bnot(cb.ok) {
-        return DEState {
+        return DEState { scope: st.scope,
             n: st.n, pa: st.pa, pb: st.pb, verdict: 2, halted: true, pool: cb.pool
         };
     }
-    let with_cod: DEState = de_push(DEState {
+    let with_cod: DEState = de_push(DEState { scope: cb.scope,
         n: st.n, pa: st.pa, pb: st.pb, verdict: st.verdict, halted: st.halted, pool: cb.pool
     }, ca.id, cb.id);
     return de_push(with_cod, vcn_at(with_cod.pool, x, 0, true), vcn_at(with_cod.pool, y, 0, true));
@@ -1502,8 +1511,8 @@ fn defeq(cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: [i64; 64], eval
     if a < 0 || b < 0 {
         return DefRes { pool: pool, verdict: 2 };
     }
-    iterate k over lane carrying st: DEState = initial_destate(pool, a, b) {
-        next st = de_step(st, cells, total, epar, elevel, evalue, ebump, lane);
+    iterate k over lane carrying st: DEState = initial_destate(pool, a, b, EExt { epar: epar, elevel: elevel, evalue: evalue, ebump: ebump, env: 0, ok: true }) {
+        next st = de_step(st, cells, total, st.scope.epar, st.scope.elevel, st.scope.evalue, st.scope.ebump, lane);
     }
     let done: bool = st.halted || st.n <= 0;
     return DefRes { pool: st.pool, verdict: join(st.verdict, select(done, 0, 2)) };
@@ -1516,6 +1525,7 @@ fn defeq(cells: [Cell; 32], total: i64, epar: [i64; 64], elevel: [i64; 64], eval
 // (`midx`) and `arg` is aliased, never copied, so there is no blowup.
 // Leaves alias themselves; only internal nodes allocate.
 record VSState {
+    scope: EExt,
     sp: i64,
     sk_id: [i64; 32], sk_ph: [i64; 32],
     midx_lo: [i64; 64],
@@ -1524,7 +1534,7 @@ record VSState {
     pool: VPool
 }
 
-record VSRes { pool: VPool, id: i64, status: i64 }
+record VSRes { scope: EExt, pool: VPool, id: i64, status: i64 }
 
 fn vchild_count(tag: i64) -> (result: i64) {
     if tag == 4 {
@@ -1549,8 +1559,8 @@ fn vchild_pool_at(pool: VPool, s: i64, slot: i64) -> (result: i64) {
     return vcn_at(pool, s, slot, true);
 }
 
-fn initial_vsstate(pool: VPool, v: i64) -> (result: VSState) {
-    return VSState {
+fn initial_vsstate(pool: VPool, v: i64, scope: EExt) -> (result: VSState) {
+    return VSState { scope: scope,
         sp: 1,
         sk_id: [v, (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1), (0 - 1)],
         sk_ph: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -1573,13 +1583,13 @@ fn midx_at(lo: [i64; 64], hi: [i64; 64], id: i64, ok: bool, fallback: i64) -> (r
 
 fn midx_put(st: VSState, id: i64, val: i64) -> (result: VSState) {
     if id < 64 {
-        return VSState {
+        return VSState { scope: st.scope,
             sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph,
             midx_lo: replace(st.midx_lo, id as u64, val), midx_hi: st.midx_hi,
             bad: st.bad, pool: st.pool
         };
     }
-    return VSState {
+    return VSState { scope: st.scope,
         sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph,
         midx_lo: st.midx_lo, midx_hi: replace(st.midx_hi, (id -% 64) as u64, val),
         bad: st.bad, pool: st.pool
@@ -1606,7 +1616,7 @@ fn vs_visit(st: VSState, s: i64, lvl: i64, arg: i64) -> (result: VSState) {
     let count: i64 = vchild_count(tag) +% select(valform, 1, 0);
     let room: bool = st.sp >= 0 && st.sp +% 1 +% count < 32;
     if bnot(room) {
-        return VSState {
+        return VSState { scope: st.scope,
             sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph, midx_lo: st.midx_lo, midx_hi: st.midx_hi,
             bad: true, pool: st.pool
         };
@@ -1633,7 +1643,7 @@ fn vs_visit(st: VSState, s: i64, lvl: i64, arg: i64) -> (result: VSState) {
     let ids4: [i64; 32] = select(count > 3, replace(ids3, slot3, c3), ids3);
     let ph4: [i64; 32] = select(count > 3, replace(ph3, slot3, 0), ph3);
     let marked: VSState = midx_put(st, s, (0 - 2));
-    return VSState {
+    return VSState { scope: st.scope,
         sp: base +% count,
         sk_id: ids4, sk_ph: ph4,
         midx_lo: marked.midx_lo, midx_hi: marked.midx_hi,
@@ -1641,7 +1651,7 @@ fn vs_visit(st: VSState, s: i64, lvl: i64, arg: i64) -> (result: VSState) {
     };
 }
 
-fn vs_emit(st: VSState, s: i64) -> (result: VSState) {
+fn vs_emit(st: VSState, s: i64, lvl: i64, arg: i64) -> (result: VSState) {
     let tag: i64 = vtag_at(st.pool, s, s >= 0);
     let is_vf: bool = (tag == 8 || tag == 9) && vcn_at(st.pool, s, 1, true) == (0 - 2);
     let m0: i64 = midx_at(st.midx_lo, st.midx_hi, vchild_pool_at(st.pool, s, 0), tag == 4 || tag == 5 || tag == 7 || tag == 8 || tag == 9 || tag == 10 || tag == 11, (0 - 1));
@@ -1651,7 +1661,7 @@ fn vs_emit(st: VSState, s: i64) -> (result: VSState) {
     let m_vf: i64 = midx_at(st.midx_lo, st.midx_hi, vcn_at(st.pool, s, 2, true), is_vf, (0 - 1));
     let kids_ok: bool = m0 >= 0 && (tag != 5 && tag != 7 && tag != 10 && tag != 11 || m1 >= 0) && (tag != 10 && tag != 11 || m2 >= 0) && (tag != 11 || m3 >= 0) && (bnot(is_vf) || m_vf >= 0);
     if bnot(kids_ok) {
-        return VSState {
+        return VSState { scope: st.scope,
             sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph, midx_lo: st.midx_lo, midx_hi: st.midx_hi,
             bad: true, pool: st.pool
         };
@@ -1659,40 +1669,45 @@ fn vs_emit(st: VSState, s: i64) -> (result: VSState) {
     let keep1: i64 = vcn_at(st.pool, s, 1, true);
     let keep2: i64 = vcn_at(st.pool, s, 2, true);
     let keep3: i64 = vcn_at(st.pool, s, 3, true);
-    let rc2: i64 = select(is_vf, m_vf, select(tag == 8 || tag == 9, keep2, select(tag == 10 || tag == 11, m2, 0)));
+    // A term closure retains the original environment. Shadow the captured
+    // level on this path only. Never rewrite a sibling closure in place.
+    let capture: bool = st.scope.ok && (tag == 8 || tag == 9) && bnot(is_vf) && keep3 != lvl;
+    let extended: EExt = eenv_extend(st.scope.epar, st.scope.elevel, st.scope.evalue, st.scope.ebump, keep2, lvl, arg);
+    if capture && bnot(extended.ok) { return VSState { ..st, bad: true }; }
+    let rc2: i64 = select(is_vf, m_vf, select(tag == 8 || tag == 9, select(capture, extended.env, keep2), select(tag == 10 || tag == 11, m2, 0)));
     let made: VAlloc = valloc(st.pool, tag, m0, select(tag == 8 || tag == 9, keep1, m1), rc2, select(tag == 8 || tag == 9 || tag == 11, keep3, 0));
     if made.id < 0 {
-        return VSState {
+        return VSState { scope: st.scope,
             sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph, midx_lo: st.midx_lo, midx_hi: st.midx_hi,
             bad: true, pool: made.pool
         };
     }
     let recorded: VSState = midx_put(st, s, made.id);
-    return VSState {
+    return VSState { scope: select(capture, extended, st.scope),
         sp: st.sp, sk_id: st.sk_id, sk_ph: st.sk_ph,
         midx_lo: recorded.midx_lo, midx_hi: recorded.midx_hi,
         bad: st.bad, pool: made.pool
     };
 }
 
-fn vsubst(pool: VPool, v: i64, lvl: i64, arg: i64, lane: [Cell; 32]) -> (result: VSRes) {
+fn vsubst(pool: VPool, v: i64, lvl: i64, arg: i64, lane: [Cell; 32], scope: EExt) -> (result: VSRes) {
     if v < 0 || arg < 0 || lvl < 0 {
-        return VSRes { pool: pool, id: (0 - 1), status: 2 };
+        return VSRes { scope: scope, pool: pool, id: (0 - 1), status: 2 };
     }
-    iterate k over lane carrying st: VSState = initial_vsstate(pool, v) {
+    iterate k over lane carrying st: VSState = initial_vsstate(pool, v, scope) {
         let empty: bool = st.sp <= 0 || st.bad;
         let slot: u64 = (select(empty, 0, st.sp -% 1)) as u64;
         let s: i64 = st.sk_id[slot];
         let ph: i64 = st.sk_ph[slot];
-        let popped: VSState = VSState {
+        let popped: VSState = VSState { scope: st.scope,
             sp: select(empty, st.sp, st.sp -% 1),
             sk_id: st.sk_id, sk_ph: st.sk_ph, midx_lo: st.midx_lo, midx_hi: st.midx_hi, bad: st.bad, pool: st.pool
         };
-        next st = select(empty, st, select(ph == 0, vs_visit(popped, s, lvl, arg), vs_emit(popped, s)));
+        next st = select(empty, st, select(ph == 0, vs_visit(popped, s, lvl, arg), vs_emit(popped, s, lvl, arg)));
     }
     let done: i64 = midx_at(st.midx_lo, st.midx_hi, v, v >= 0 && v < 128, (0 - 1));
     let ok: bool = bnot(st.bad) && done >= 0;
-    return VSRes { pool: st.pool, id: select(ok, done, (0 - 1)), status: select(ok, 0, 2) };
+    return VSRes { scope: st.scope, pool: st.pool, id: select(ok, done, (0 - 1)), status: select(ok, 0, 2) };
 }
 
 // Inference: every active cell synthesizes a term value (`tval`) and a
@@ -1817,7 +1832,7 @@ fn motive_apply(cells: [Cell; 32], total: i64, envs: Envs, pool: VPool, cox: i64
         return MARes { pool: pool, id: (0 - 1), status: 2 };
     }
     if cox == 0 - 2 {
-        let sub: VSRes = vsubst(pool, coenv, lvl, arg, lane);
+        let sub: VSRes = vsubst(pool, coenv, lvl, arg, lane, EExt { epar: envs.epar, elevel: envs.elevel, evalue: envs.evalue, ebump: envs.ebump, env: 0, ok: false });
         return MARes { pool: sub.pool, id: sub.id, status: sub.status };
     }
     let ext: EExt = eenv_extend(envs.epar, envs.elevel, envs.evalue, envs.ebump, coenv, lvl, arg);

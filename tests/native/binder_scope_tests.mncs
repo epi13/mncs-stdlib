@@ -1,0 +1,91 @@
+mncs 0.18;
+module tests.binder_scope;
+use mncs.core.proof_dep.v2;
+use mncs.test.suite;
+use mncs.test.assertions;
+
+fn term(t: TermTag, a: i64, b: i64, c: i64) -> (result: Cell) {
+    return Cell { tag: t, arg0: a, arg1: b, arg2: c, arg3: 0 };
+}
+
+// For all natural m and n, (1 + m) + n = S(m + n).
+// The witness and proposition use disjoint binder levels.
+fn left_successor() -> (result: [Cell; 32]) {
+    let nat: Cell = term(TermTag.Nat,0,0,0);
+    return [
+        nat, term(TermTag.Zero,0,0,0), term(TermTag.Succ,1,0,0),
+        term(TermTag.Var,0,0,0), term(TermTag.Var,1,0,0),
+        term(TermTag.Plus,3,4,0), term(TermTag.Succ,5,0,0),
+        term(TermTag.Refl,6,0,0), term(TermTag.Lam,0,7,1), term(TermTag.Lam,0,8,0),
+        term(TermTag.Var,2,0,0), term(TermTag.Plus,2,10,0), term(TermTag.Var,3,0,0),
+        term(TermTag.Plus,11,12,0), term(TermTag.Var,2,0,0), term(TermTag.Var,3,0,0),
+        term(TermTag.Plus,14,15,0), term(TermTag.Succ,16,0,0), term(TermTag.Eq,0,13,17),
+        term(TermTag.Pi,0,18,3), term(TermTag.Pi,0,19,2),
+        nat,nat,nat,nat,nat,nat,nat,nat,nat,nat,nat
+    ];
+}
+
+test successor_composition() -> (result: TestResult) {
+    let cells: [Cell; 32] = left_successor();
+    let deps: AssumptionSet = assumption_set(cells,21,9,20);
+    return from_assertion(equals_bool(true, check_proof_code(cells,21,9,20) == 0
+        && deps.valid && deps.count == 0, 7301));
+}
+
+test reject_missing_successor() -> (result: TestResult) {
+    let cells: [Cell; 32] = left_successor();
+    // 0 + (m+n) instead of S(m+n), with all binders intact.
+    let wrong: [Cell; 32] = replace(cells,17,term(TermTag.Plus,1,16,0));
+    return from_assertion(equals_bool(true,check_proof_code(wrong,21,9,20) == 1,7302));
+}
+
+test reject_captured_level() -> (result: TestResult) {
+    let cells: [Cell; 32] = left_successor();
+    let duplicate: [Cell; 32] = replace(cells,20,term(TermTag.Pi,0,19,3));
+    return from_assertion(equals_bool(true,check_proof_code(duplicate,21,9,20) == 1,7303));
+}
+fn projection() -> (result: [Cell; 32]) {
+    let nat: Cell = term(TermTag.Nat,0,0,0);
+    return [
+        nat, term(TermTag.Var,1,0,0), term(TermTag.Refl,1,0,0),
+        term(TermTag.Lam,0,2,1), term(TermTag.Lam,0,3,0),
+        term(TermTag.Var,3,0,0), term(TermTag.Var,3,0,0),
+        term(TermTag.Eq,0,5,6), term(TermTag.Pi,0,7,3), term(TermTag.Pi,0,8,2),
+        nat,nat,nat,nat,nat,nat,nat,nat,nat,nat,nat,
+        nat,nat,nat,nat,nat,nat,nat,nat,nat,nat,nat
+    ];
+}
+test identity() -> (result: TestResult) {
+    return from_assertion(equals_i64(0,check_proof_code(projection(),10,4,9),7400));
+}
+test different_binders() -> (result: TestResult) {
+    let bad: [Cell;32] = replace(projection(),5,term(TermTag.Var,2,0,0));
+    return from_assertion(equals_i64(1,check_proof_code(bad,10,4,9),7401));
+}
+// At each m the two functions of n are definitionally equal.
+fn functions() -> (result: [Cell; 32]) {
+    let nat: Cell = term(TermTag.Nat,0,0,0);
+    return [
+        nat,term(TermTag.Zero,0,0,0),term(TermTag.Succ,1,0,0),
+        term(TermTag.Var,0,0,0),term(TermTag.Var,1,0,0),
+        term(TermTag.Plus,3,4,0),term(TermTag.Succ,5,0,0),
+        term(TermTag.Lam,0,6,1),term(TermTag.Refl,7,0,0),term(TermTag.Lam,0,8,0),
+        term(TermTag.Var,2,0,0),term(TermTag.Plus,2,10,0),term(TermTag.Var,3,0,0),
+        term(TermTag.Plus,11,12,0),term(TermTag.Lam,0,13,3),
+        term(TermTag.Var,2,0,0),term(TermTag.Var,4,0,0),term(TermTag.Plus,15,16,0),
+        term(TermTag.Succ,17,0,0),term(TermTag.Lam,0,18,4),
+        term(TermTag.Pi,0,0,5),term(TermTag.Eq,20,14,19),term(TermTag.Pi,0,21,2),
+        nat,nat,nat,nat,nat,nat,nat,nat,nat
+    ];
+}
+test function_identity() -> (result: TestResult) {
+    return from_assertion(equals_i64(0,check_proof_code(functions(),23,9,22),7330));
+}
+test closed_function() -> (result: TestResult) {
+    let a: AssumptionSet = assumption_set(functions(),23,9,22);
+    return from_assertion(equals_bool(true,a.valid && a.count == 0,7331));
+}
+test reject_altered_function() -> (result: TestResult) {
+    let c: [Cell; 32] = replace(functions(),11,term(TermTag.Plus,1,10,0));
+    return from_assertion(equals_i64(1,check_proof_code(c,23,9,22),7332));
+}
