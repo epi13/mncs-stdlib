@@ -63,7 +63,7 @@ form of this table.
 | `core/vision.mncs` | `mncs.core.vision.v1` | 0.13 | mncs.core.vision — MNCS-native visual observer: pixels to scene graphs. |
 | `std/ansi.mncs` | `mncs.std.ansi.v1` | 0.8 | mncs.std.ansi.v1 — bounded ANSI/VT semantic parsing. |
 | `std/budget.mncs` | `mncs.std.budget.v1` | 0.6 | Total cumulative resource admission with overflow-safe repeated charges. |
-| `std/application.mncs` | `mncs.std.application.v1` | 0.16 | mncs.std.application — the reusable typed application-entry contract. |
+| `std/application.mncs` | `mncs.std.application.v1` | 0.19 | mncs.std.application — the reusable typed application-entry contract. |
 | `std/byte_cursor.mncs` | `mncs.std.byte_cursor.v1` | 0.13 | Half-open field and line spans over bounded byte views. |
 | `std/byte_search.mncs` | `mncs.std.byte_search.v1` | 0.13 | Overlapping, cross-page Shift-And byte search with optional ASCII folding. |
 | `std/byte_writer.mncs` | `mncs.std.byte_writer.v1` | 0.14 | Atomic byte and integer appends for application output. |
